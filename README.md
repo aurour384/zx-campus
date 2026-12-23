@@ -2,7 +2,7 @@
 
 知行课堂是面向教学机构的教学与项目实训管理平台。它把班级课表、实际授课、作业版本和教师反馈串在一起，让学生知道下一步该做什么，让老师能对照每版作品批改，也让教务人员能从统计数字查到原始记录。
 
-> **当前状态：需求与原型阶段。** 仓库目前提供项目文档，尚未包含可启动的前后端工程。下文介绍的是产品设计和验收目标，不是已上线功能清单。
+> **当前状态：工程骨架阶段（D1）。** 仓库已提供可启动的前后端工程骨架、统一接口错误、服务端 Session/CSRF 基线与本地启动配置；业务功能仍在按模块开发中。下文介绍的是产品设计和验收目标，不是已上线功能清单。
 
 [需求说明书（Word）](./资料/知行课堂_需求说明书.docx) · [技术选型](./知行课堂_技术栈选型.md) · [四人分工](./资料/知行课堂_四人分工与任务优先级.md) · [开发与验收排期](./资料/知行课堂_七天开发与验收排期.md)
 
@@ -84,6 +84,28 @@ flowchart LR
 | D6–D7 | 调优、回归、交付 | 优先修复权限和历史数据问题，在干净环境复现部署与演示 |
 
 首期按原型第 56 页的 **71 条场景**核验，C08 只验备注；另外 9 条随增强或预留功能验证。迟交与改判、代码快照、录屏留存等未决事项见需求说明书第 4 章 D01–D16。测试请使用模拟师生信息和获准使用的材料，不提交真实学生作品、账号凭据或服务密钥。
+
+## 本地启动与验证（工程骨架）
+
+环境：JDK 21 LTS、Node 24 LTS、npm 11、MySQL 8.4 LTS、Docker Compose v2。
+
+```bash
+cp .env.example .env          # 填写 ZX_DB_PASSWORD 与 ZX_DB_ROOT_PASSWORD，不提交 .env
+docker compose up -d mysql    # 本地 MySQL 监听 3307，数据存于命名卷
+
+cd backend
+./mvnw.cmd spring-boot:run    # Windows；macOS/Linux 用 ./mvnw spring-boot:run
+# 启动后 GET http://127.0.0.1:8080/api/v1/health 返回 {"status":"UP"}
+# GET http://127.0.0.1:8080/api/v1/csrf 下发 XSRF-TOKEN Cookie，供变更请求携带
+
+cd ../frontend
+npm ci
+npm run dev                   # http://127.0.0.1:5173，/api 代理到 8080
+```
+
+提交前验证：后端在 `backend/` 执行 `./mvnw.cmd verify`（或 `./mvnw verify`）；前端在 `frontend/` 执行 `npm run type-check`、`npm run test:unit`、`npm run build`。`npm run lint` 脚本尚未配置，待工程接入后补上。演示环境可参考 `deploy/nginx.conf` 托管前端静态文件并反代 `/api`。
+
+技术约定补充：Spring Boot 4.1 默认使用 Jackson 3（`tools.jackson.databind.ObjectMapper`），`@WebMvcTest` 位于 `org.springframework.boot.webmvc.test.autoconfigure`，由 `spring-boot-starter-webmvc-test` 提供；编写各模块代码时请按此导入，不要混用 Boot 3 的示例。
 
 ## 许可证
 
