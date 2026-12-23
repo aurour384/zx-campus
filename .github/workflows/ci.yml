@@ -33,7 +33,7 @@ jobs:
           cache: maven
       - name: Verify backend
         working-directory: backend
-        run: ./mvnw -B verify
+        run: bash ./mvnw -B verify
 
   frontend:
     runs-on: ubuntu-latest
