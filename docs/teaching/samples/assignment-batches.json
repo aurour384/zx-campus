@@ -1,0 +1,128 @@
+{
+  "notice": "模拟样例，未接真实登录与数据库，用于 D1 字段对齐，不得记为真实通过",
+  "sampleRoster": {
+    "classId": "1001",
+    "className": "知行课堂-2026春-软件1班",
+    "courseVersionId": "4001",
+    "teacherId": "2001",
+    "teacherName": "张豪",
+    "studentIds": ["3001", "3002"]
+  },
+  "batches": [
+    {
+      "batchId": "6001",
+      "batchNo": "AB-20261224-001",
+      "classId": "1001",
+      "courseVersionId": "4001",
+      "sessionId": "5001",
+      "teacherId": "2001",
+      "title": "项目一：需求文档与原型",
+      "taskDescription": "按课堂讲解完成本次项目的需求文档与原型，说明模块划分与关键流程。",
+      "evaluationCriteria": "需求完整 40 分、原型可用 40 分、表述清晰 20 分",
+      "referenceRepoUrl": "https://example.com/zx-campus/demo-project",
+      "referenceMaterial": "MAT-20261223-01",
+      "independentNote": "需求文档与原型须本人独立完成，可参考课堂资料，不得复制同学作品。",
+      "scopeType": "WHOLE_CLASS",
+      "receiverCount": 2,
+      "status": "PUBLISHED",
+      "publishedAt": "2026-12-24T09:30:00+08:00",
+      "dueAt": "2026-12-26T23:59:59+08:00",
+      "version": 0,
+      "items": [
+        {
+          "batchItemId": "6101",
+          "itemCode": "REQ_DOC",
+          "itemName": "需求文档",
+          "itemType": "FILE",
+          "requiredFlag": true,
+          "sortNo": 1
+        },
+        {
+          "batchItemId": "6102",
+          "itemCode": "PROTOTYPE",
+          "itemName": "原型文件",
+          "itemType": "FILE",
+          "requiredFlag": true,
+          "sortNo": 2
+        },
+        {
+          "batchItemId": "6103",
+          "itemCode": "SUMMARY",
+          "itemName": "提交说明",
+          "itemType": "TEXT",
+          "requiredFlag": false,
+          "sortNo": 3
+        }
+      ],
+      "receivers": [
+        {
+          "studentId": "3001",
+          "classId": "1001",
+          "receivedAt": "2026-12-24T09:30:00+08:00",
+          "revokedAt": null
+        },
+        {
+          "studentId": "3002",
+          "classId": "1001",
+          "receivedAt": "2026-12-24T09:30:00+08:00",
+          "revokedAt": null
+        }
+      ]
+    },
+    {
+      "batchId": "6002",
+      "batchNo": "AB-20261224-002",
+      "classId": "1001",
+      "courseVersionId": "4001",
+      "sessionId": "5001",
+      "teacherId": "2001",
+      "title": "补充练习：接口说明",
+      "taskDescription": "为项目一补充接口说明，单独提交。",
+      "evaluationCriteria": "接口完整、字段说明清楚",
+      "referenceRepoUrl": null,
+      "referenceMaterial": null,
+      "independentNote": "本人独立完成。",
+      "scopeType": "SINGLE_STUDENT",
+      "receiverCount": 1,
+      "status": "PUBLISHED",
+      "publishedAt": "2026-12-24T10:10:00+08:00",
+      "dueAt": "2026-12-27T23:59:59+08:00",
+      "version": 0,
+      "items": [
+        {
+          "batchItemId": "6201",
+          "itemCode": "API_DOC",
+          "itemName": "接口说明",
+          "itemType": "FILE",
+          "requiredFlag": true,
+          "sortNo": 1
+        }
+      ],
+      "receivers": [
+        {
+          "studentId": "3002",
+          "classId": "1001",
+          "receivedAt": "2026-12-24T10:10:00+08:00",
+          "revokedAt": null
+        }
+      ]
+    }
+  ],
+  "isolationExpected": {
+    "description": "两批独立保存：只改 6002 的 dueAt 时，6001 的 dueAt 与接收人 3001 的截止时间不变",
+    "batch6001DueAt": "2026-12-26T23:59:59+08:00",
+    "batch6002DueAtAfterEdit": "2026-12-28T23:59:59+08:00"
+  },
+  "rejectedSamples": [
+    {
+      "case": "空名单发布",
+      "request": { "batchId": "6003", "receiverStudentIds": [] },
+      "expected": { "status": 400, "code": "RECEIVER_EMPTY" }
+    },
+    {
+      "case": "越班选择：把 1002 班学生加入 1001 班批次",
+      "request": { "batchId": "6001", "receiverStudentIds": ["3003"] },
+      "expected": { "status": 403, "code": "RECEIVER_CLASS_MISMATCH" }
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "notice": "模拟样例，未接文件服务与真实登录；V1 与 V2 同时保留，审核结论只作用于对应版本",
+  "batchId": "6001",
+  "batchNo": "AB-20261224-001",
+  "classId": "1001",
+  "studentId": "3002",
+  "versions": [
+    {
+      "submissionId": "7001",
+      "batchId": "6001",
+      "studentId": "3002",
+      "classId": "1001",
+      "versionNo": 1,
+      "status": "RETURNED",
+      "submittedAt": "2026-12-25T20:15:00+08:00",
+      "firstSubmissionFlag": true,
+      "previousSubmissionId": null,
+      "summary": "需求文档与原型初稿。",
+      "repoUrl": "https://example.com/zx-campus/student-3002",
+      "branchUrl": "https://example.com/zx-campus/student-3002/tree/feature/req-doc",
+      "snapshotSaved": false,
+      "snapshotNote": "仅记录分支地址，未留存提交时快照",
+      "latestReviewId": "8001",
+      "items": [
+        {
+          "batchItemId": "6101",
+          "itemCode": "REQ_DOC",
+          "itemType": "FILE",
+          "fileId": "9001",
+          "missingFlag": false
+        },
+        {
+          "batchItemId": "6102",
+          "itemCode": "PROTOTYPE",
+          "itemType": "FILE",
+          "fileId": "9002",
+          "missingFlag": false
+        },
+        {
+          "batchItemId": "6103",
+          "itemCode": "SUMMARY",
+          "itemType": "TEXT",
+          "textContent": "含模块划分与关键流程，原型覆盖三条主流程。",
+          "missingFlag": false
+        }
+      ]
+    },
+    {
+      "submissionId": "7002",
+      "batchId": "6001",
+      "studentId": "3002",
+      "classId": "1001",
+      "versionNo": 2,
+      "status": "PASSED",
+      "submittedAt": "2026-12-26T14:05:00+08:00",
+      "firstSubmissionFlag": false,
+      "previousSubmissionId": "7001",
+      "summary": "按退回意见补齐异常流程与接口字段说明。",
+      "repoUrl": "https://example.com/zx-campus/student-3002",
+      "branchUrl": "https://example.com/zx-campus/student-3002/tree/feature/req-doc-v2",
+      "snapshotSaved": false,
+      "snapshotNote": "仅记录分支地址，未留存提交时快照",
+      "latestReviewId": "8002",
+      "items": [
+        {
+          "batchItemId": "6101",
+          "itemCode": "REQ_DOC",
+          "itemType": "FILE",
+          "fileId": "9003",
+          "missingFlag": false
+        },
+        {
+          "batchItemId": "6102",
+          "itemCode": "PROTOTYPE",
+          "itemType": "FILE",
+          "fileId": "9004",
+          "missingFlag": false
+        },
+        {
+          "batchItemId": "6103",
+          "itemCode": "SUMMARY",
+          "itemType": "TEXT",
+          "textContent": "补充异常流程两页与接口字段说明一页。",
+          "missingFlag": false
+        }
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "reviewId": "8001",
+      "submissionId": "7001",
+      "batchId": "6001",
+      "studentId": "3002",
+      "versionNo": 1,
+      "reviewerId": "2001",
+      "decision": "RETURNED",
+      "comment": "需求文档缺少异常流程，原型未覆盖登录失败场景。",
+      "requiredFix": "补充异常流程章节；原型增加登录失败与权限不足两个页面。",
+      "roundNo": 1,
+      "reviewedAt": "2026-12-25T21:40:00+08:00",
+      "supersededById": null
+    },
+    {
+      "reviewId": "8002",
+      "submissionId": "7002",
+      "batchId": "6001",
+      "studentId": "3002",
+      "versionNo": 2,
+      "reviewerId": "2001",
+      "decision": "PASSED",
+      "comment": "已补齐退回事宜，异常流程与权限页完整。",
+      "requiredFix": null,
+      "roundNo": 1,
+      "reviewedAt": "2026-12-26T15:20:00+08:00",
+      "supersededById": null
+    }
+  ],
+  "expectedChecks": [
+    {
+      "case": "重复点击补交",
+      "description": "V2 已是 SUBMITTED 时再次提交，唯一约束与事务校验兜底",
+      "expected": { "status": 409, "code": "SUBMISSION_STATUS_CONFLICT", "newVersionCreated": 0 }
+    },
+    {
+      "case": "非负责老师批改",
+      "description": "2002 老师审核 6001 批次的提交",
+      "expected": { "status": 403, "code": "REVIEW_NOT_ASSIGNED_TEACHER" }
+    },
+    {
+      "case": "参考仓库冒充个人作品",
+      "description": "提交时 repoUrl 等于批次 referenceRepoUrl",
+      "expected": { "status": 400, "code": "REFERENCE_REPO_NOT_ALLOWED" }
+    },
+    {
+      "case": "缺必交项提交",
+      "description": "只交需求文档，未交原型",
+      "expected": { "status": 400, "code": "SUBMISSION_ITEM_MISSING", "missingItemCodes": ["PROTOTYPE"] }
+    },
+    {
+      "case": "通过后课程进度",
+      "description": "V2 通过后回查学生课程已学状态",
+      "expected": { "courseCompleted": false, "note": "作业通过不改课程已学，须负责老师另行确认" }
+    }
+  ]
+}
