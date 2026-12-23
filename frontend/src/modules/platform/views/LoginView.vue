@@ -1,0 +1,121 @@
+<script setup lang="ts">
+import { reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useAuthStore } from '../stores/auth';
+
+const auth = useAuthStore();
+const route = useRoute();
+const router = useRouter();
+
+const form = reactive({ username: '', password: '' });
+const submitting = ref(false);
+const errorMessage = ref('');
+
+async function submit(): Promise<void> {
+  if (submitting.value) {
+    return;
+  }
+  submitting.value = true;
+  errorMessage.value = '';
+  try {
+    await auth.login({ username: form.username.trim(), password: form.password });
+    const redirect = route.query.redirect;
+    const target = typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/';
+    await router.replace(target);
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '登录失败，请稍后重试';
+  } finally {
+    submitting.value = false;
+  }
+}
+</script>
+
+<template>
+  <div class="login-page">
+    <section class="login-card">
+      <h1>知行课堂</h1>
+      <p class="login-desc">教学与项目实训管理平台</p>
+
+      <el-alert
+        v-if="errorMessage"
+        class="login-alert"
+        :title="errorMessage"
+        type="error"
+        :closable="false"
+        show-icon
+      />
+
+      <el-form label-position="top" @submit.prevent="submit">
+        <el-form-item label="账号">
+          <el-input
+            v-model="form.username"
+            placeholder="请输入账号"
+            autocomplete="username"
+            :disabled="submitting"
+          />
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input
+            v-model="form.password"
+            type="password"
+            placeholder="请输入密码"
+            autocomplete="current-password"
+            show-password
+            :disabled="submitting"
+            @keyup.enter="submit"
+          />
+        </el-form-item>
+        <el-button class="login-submit" type="primary" native-type="submit" :loading="submitting">
+          登录
+        </el-button>
+      </el-form>
+
+      <p class="login-hint">演示账号：admin / teacher / student，初始密码 Zx@12345。样例账号仅用于联调，上线前应替换。</p>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.login-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 24px;
+  background: linear-gradient(135deg, #112348 0%, #254acb 100%);
+}
+
+.login-card {
+  width: min(400px, 100%);
+  padding: 32px;
+  border-radius: 12px;
+  background: var(--zx-paper);
+  box-shadow: 0 18px 48px rgb(17 35 72 / 30%);
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 24px;
+  color: var(--zx-ink);
+}
+
+.login-desc {
+  margin: 0 0 24px;
+  color: var(--zx-soft);
+}
+
+.login-alert {
+  margin-bottom: 16px;
+}
+
+.login-submit {
+  width: 100%;
+}
+
+.login-hint {
+  margin: 20px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--zx-soft);
+}
+</style>
