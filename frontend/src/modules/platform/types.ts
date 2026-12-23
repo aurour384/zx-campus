@@ -21,8 +21,3 @@ export interface CurrentUser {
   roles: string[];
   menus: MenuItem[];
 }
-
-export interface CsrfTokenResponse {
-  token: string;
-  headerName: string;
-}

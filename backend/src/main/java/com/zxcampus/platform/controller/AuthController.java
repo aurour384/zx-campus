@@ -1,7 +1,6 @@
 package com.zxcampus.platform.controller;
 
 import com.zxcampus.common.api.ApiException;
-import com.zxcampus.platform.dto.CsrfTokenView;
 import com.zxcampus.platform.dto.CurrentUserView;
 import com.zxcampus.platform.dto.LoginRequest;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
@@ -23,7 +22,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
-import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -46,12 +44,6 @@ public class AuthController {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
         this.authService = authService;
-    }
-
-    @GetMapping("/csrf")
-    @Operation(summary = "获取 CSRF 令牌，前端在变更请求中通过响应头回传")
-    public CsrfTokenView csrf(CsrfToken csrfToken) {
-        return new CsrfTokenView(csrfToken.getToken(), csrfToken.getHeaderName());
     }
 
     @PostMapping("/login")

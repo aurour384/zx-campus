@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { SESSION_EXPIRED_EVENT } from '@/api/http';
 import { useAuthStore } from '../stores/auth';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -26,6 +27,14 @@ async function logout(): Promise<void> {
   await auth.logout();
   await router.replace('/login');
 }
+
+function handleSessionExpired(): void {
+  auth.reset();
+  void router.replace({ name: 'platform-login', query: { redirect: route.fullPath } });
+}
+
+onMounted(() => window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired));
+onBeforeUnmount(() => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired));
 </script>
 
 <template>

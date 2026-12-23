@@ -69,7 +69,7 @@ INSERT INTO platform_account_role (account_id, role_id)
 VALUES (1, 1), (2, 2), (3, 3);
 
 INSERT INTO platform_menu (id, parent_id, code, name, path, sort_order, status)
-VALUES (1, NULL, 'insight.batch-stats', '作业批次统计', '/insight/batch-stats', 10, 'ENABLED'),
+VALUES (1, NULL, 'academic.directory', '师生档案与班级名册', '/academic/directory', 10, 'ENABLED'),
        (2, NULL, 'platform.accounts', '账号管理', '/platform/accounts', 20, 'ENABLED'),
        (3, NULL, 'platform.dictionaries', '字典与参数', '/platform/dictionaries', 30, 'ENABLED');
 
