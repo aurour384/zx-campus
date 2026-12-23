@@ -2,10 +2,15 @@
 import { reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
+import { resolveRedirectTarget } from '../utils/redirect';
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+// 样例账号与密码只在本地开发构建中出现，生产构建不保留该提示。
+const demoHint = import.meta.env.DEV
+  ? '演示账号：admin / teacher / student，初始密码 Zx@12345。样例账号仅由 dev profile 创建，仅用于联调。'
+  : '';
 
 const form = reactive({ username: '', password: '' });
 const submitting = ref(false);
@@ -19,9 +24,7 @@ async function submit(): Promise<void> {
   errorMessage.value = '';
   try {
     await auth.login({ username: form.username.trim(), password: form.password });
-    const redirect = route.query.redirect;
-    const target = typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/';
-    await router.replace(target);
+    await router.replace(resolveRedirectTarget(route.query.redirect));
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '登录失败，请稍后重试';
   } finally {
@@ -70,7 +73,7 @@ async function submit(): Promise<void> {
         </el-button>
       </el-form>
 
-      <p class="login-hint">演示账号：admin / teacher / student，初始密码 Zx@12345。样例账号仅用于联调，上线前应替换。</p>
+      <p v-if="demoHint" class="login-hint">{{ demoHint }}</p>
     </section>
   </div>
 </template>

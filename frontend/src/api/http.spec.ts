@@ -43,4 +43,31 @@ describe('http', () => {
     expect(listener).toHaveBeenCalledTimes(1);
     window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
   });
+
+  it('does not dispatch session expired event for invalid credentials', async () => {
+    const listener = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, listener);
+    http.defaults.adapter = async (config) => {
+      throw new AxiosError(
+        'Unauthorized',
+        'ERR_BAD_REQUEST',
+        config as InternalAxiosRequestConfig,
+        {},
+        {
+          status: 401,
+          statusText: 'Unauthorized',
+          data: { code: 'INVALID_CREDENTIALS', message: '账号或密码错误', traceId: 'trace-login' },
+          headers: {},
+          config: config as InternalAxiosRequestConfig,
+        },
+      );
+    };
+
+    await expect(http.post('/auth/login', { username: 'admin', password: 'wrong' })).rejects.toMatchObject({
+      code: 'INVALID_CREDENTIALS',
+      traceId: 'trace-login',
+    });
+    expect(listener).not.toHaveBeenCalled();
+    window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
+  });
 });

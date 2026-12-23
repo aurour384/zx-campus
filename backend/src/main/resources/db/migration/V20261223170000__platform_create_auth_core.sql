@@ -54,19 +54,11 @@ CREATE TABLE platform_role_menu (
     CONSTRAINT fk_platform_role_menu_menu FOREIGN KEY (menu_id) REFERENCES platform_menu (id) ON DELETE RESTRICT
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '角色菜单关联';
 
--- 首期样例账号：admin / teacher / student，初始密码均为 Zx@12345（BCrypt 编码，登录后应更换）。
+-- 基础角色与菜单；样例账号不进入正式迁移，由 dev profile 的 PlatformSampleDataInitializer 创建。
 INSERT INTO platform_role (id, code, name, description)
 VALUES (1, 'ADMIN', '系统管理员', '维护账号、角色、菜单与系统参数'),
        (2, 'TEACHER', '教师', '按分工备课、授课、批改作业'),
        (3, 'STUDENT', '学生', '查看课表、提交作业与作品');
-
-INSERT INTO platform_account (id, username, password_hash, display_name, status)
-VALUES (1, 'admin', '$2a$10$JVcPDh6dv2U8xPhbGtpyX.OWkShFFHjigsJ2P67KDh./ZYli4z1Wm', '平台管理员', 'ACTIVE'),
-       (2, 'teacher', '$2a$10$JVcPDh6dv2U8xPhbGtpyX.OWkShFFHjigsJ2P67KDh./ZYli4z1Wm', '示例教师', 'ACTIVE'),
-       (3, 'student', '$2a$10$JVcPDh6dv2U8xPhbGtpyX.OWkShFFHjigsJ2P67KDh./ZYli4z1Wm', '示例学生', 'ACTIVE');
-
-INSERT INTO platform_account_role (account_id, role_id)
-VALUES (1, 1), (2, 2), (3, 3);
 
 INSERT INTO platform_menu (id, parent_id, code, name, path, sort_order, status)
 VALUES (1, NULL, 'academic.directory', '师生档案与班级名册', '/academic/directory', 10, 'ENABLED'),

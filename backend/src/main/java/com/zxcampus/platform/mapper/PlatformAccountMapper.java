@@ -3,7 +3,9 @@ package com.zxcampus.platform.mapper;
 import com.zxcampus.platform.entity.PlatformAccount;
 import com.zxcampus.platform.entity.PlatformMenu;
 import java.util.List;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
@@ -36,4 +38,17 @@ public interface PlatformAccountMapper {
             ORDER BY m.sort_order, m.id
             """)
     List<PlatformMenu> findEnabledMenusByAccountId(@Param("accountId") Long accountId);
+
+    @Insert("""
+            INSERT INTO platform_account (username, password_hash, display_name, status)
+            VALUES (#{username}, #{passwordHash}, #{displayName}, #{status})
+            """)
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insertAccount(PlatformAccount account);
+
+    @Insert("""
+            INSERT IGNORE INTO platform_account_role (account_id, role_id)
+            SELECT #{accountId}, id FROM platform_role WHERE code = #{roleCode}
+            """)
+    int insertAccountRole(@Param("accountId") Long accountId, @Param("roleCode") String roleCode);
 }
