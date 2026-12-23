@@ -5,7 +5,6 @@ import com.zxcampus.platform.entity.PlatformMenu;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
@@ -40,10 +39,9 @@ public interface PlatformAccountMapper {
     List<PlatformMenu> findEnabledMenusByAccountId(@Param("accountId") Long accountId);
 
     @Insert("""
-            INSERT INTO platform_account (username, password_hash, display_name, status)
-            VALUES (#{username}, #{passwordHash}, #{displayName}, #{status})
+            INSERT INTO platform_account (id, username, password_hash, display_name, status)
+            VALUES (#{id}, #{username}, #{passwordHash}, #{displayName}, #{status})
             """)
-    @Options(useGeneratedKeys = true, keyProperty = "id")
     int insertAccount(PlatformAccount account);
 
     @Insert("""

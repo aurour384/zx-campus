@@ -9,7 +9,7 @@ const route = useRoute();
 const router = useRouter();
 // 样例账号与密码只在本地开发构建中出现，生产构建不保留该提示。
 const demoHint = import.meta.env.DEV
-  ? '演示账号：admin / teacher / student，初始密码 Zx@12345。样例账号仅由 dev profile 创建，仅用于联调。'
+  ? '演示账号：admin / teacher / teacher2 / student / student2，初始密码 Zx@12345。样例账号仅由 dev profile 创建，仅用于联调。'
   : '';
 
 const form = reactive({ username: '', password: '' });

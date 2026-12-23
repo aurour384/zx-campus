@@ -2,8 +2,8 @@ package com.zxcampus.platform.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,37 +26,36 @@ class PlatformSampleDataInitializerTest {
     private PasswordEncoder passwordEncoder;
 
     @Test
-    void createsMissingDevAccountsWithBcryptHashAndRole() {
-        when(accountMapper.findByUsername("admin")).thenReturn(null);
-        when(accountMapper.findByUsername("teacher")).thenReturn(null);
-        when(accountMapper.findByUsername("student")).thenReturn(null);
+    void createsDevAccountsAlignedWithAcademicSampleIds() {
+        for (String username : new String[] {"admin", "teacher", "teacher2", "student", "student2"}) {
+            when(accountMapper.findByUsername(username)).thenReturn(null);
+        }
         when(passwordEncoder.encode(PlatformSampleDataInitializer.SAMPLE_PASSWORD)).thenReturn("bcrypt-hash");
-        doAnswer(invocation -> {
-            PlatformAccount account = invocation.getArgument(0);
-            account.setId(100L);
-            return 1;
-        }).when(accountMapper).insertAccount(any(PlatformAccount.class));
 
         new PlatformSampleDataInitializer(accountMapper, passwordEncoder).run(null);
 
         ArgumentCaptor<PlatformAccount> captor = ArgumentCaptor.forClass(PlatformAccount.class);
-        verify(accountMapper, org.mockito.Mockito.times(3)).insertAccount(captor.capture());
+        verify(accountMapper, times(5)).insertAccount(captor.capture());
+        assertThat(captor.getAllValues()).extracting(PlatformAccount::getId)
+                .containsExactly(1L, 2001L, 2002L, 3001L, 3002L);
         assertThat(captor.getAllValues()).extracting(PlatformAccount::getUsername)
-                .containsExactly("admin", "teacher", "student");
+                .containsExactly("admin", "teacher", "teacher2", "student", "student2");
         assertThat(captor.getAllValues()).allSatisfy(account -> {
             assertThat(account.getPasswordHash()).isEqualTo("bcrypt-hash");
             assertThat(account.getStatus()).isEqualTo("ACTIVE");
         });
-        verify(accountMapper).insertAccountRole(100L, "ADMIN");
-        verify(accountMapper).insertAccountRole(100L, "TEACHER");
-        verify(accountMapper).insertAccountRole(100L, "STUDENT");
+        verify(accountMapper).insertAccountRole(1L, "ADMIN");
+        verify(accountMapper).insertAccountRole(2001L, "TEACHER");
+        verify(accountMapper).insertAccountRole(2002L, "TEACHER");
+        verify(accountMapper).insertAccountRole(3001L, "STUDENT");
+        verify(accountMapper).insertAccountRole(3002L, "STUDENT");
     }
 
     @Test
     void leavesExistingAccountsUntouched() {
-        when(accountMapper.findByUsername("admin")).thenReturn(new PlatformAccount());
-        when(accountMapper.findByUsername("teacher")).thenReturn(new PlatformAccount());
-        when(accountMapper.findByUsername("student")).thenReturn(new PlatformAccount());
+        for (String username : new String[] {"admin", "teacher", "teacher2", "student", "student2"}) {
+            when(accountMapper.findByUsername(username)).thenReturn(new PlatformAccount());
+        }
 
         new PlatformSampleDataInitializer(accountMapper, passwordEncoder).run(null);
 

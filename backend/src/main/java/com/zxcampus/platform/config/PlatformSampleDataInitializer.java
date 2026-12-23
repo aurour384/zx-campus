@@ -26,23 +26,29 @@ public class PlatformSampleDataInitializer implements ApplicationRunner {
         this.passwordEncoder = passwordEncoder;
     }
 
+    /**
+     * 教师/学生账号 ID 与甲07样例（T2001/T2002、S3001/S3002）对齐；admin 为平台管理账号。
+     */
     @Override
     public void run(ApplicationArguments args) {
-        seed("admin", "平台管理员", "ADMIN");
-        seed("teacher", "示例教师", "TEACHER");
-        seed("student", "示例学生", "STUDENT");
+        seed(1L, "admin", "平台管理员", "ADMIN");
+        seed(2001L, "teacher", "张豪", "TEACHER");
+        seed(2002L, "teacher2", "李文博", "TEACHER");
+        seed(3001L, "student", "陈思宁", "STUDENT");
+        seed(3002L, "student2", "周子墨", "STUDENT");
     }
 
-    private void seed(String username, String displayName, String roleCode) {
+    private void seed(Long accountId, String username, String displayName, String roleCode) {
         if (accountMapper.findByUsername(username) != null) {
             return;
         }
         PlatformAccount account = new PlatformAccount();
+        account.setId(accountId);
         account.setUsername(username);
         account.setPasswordHash(passwordEncoder.encode(SAMPLE_PASSWORD));
         account.setDisplayName(displayName);
         account.setStatus("ACTIVE");
         accountMapper.insertAccount(account);
-        accountMapper.insertAccountRole(account.getId(), roleCode);
+        accountMapper.insertAccountRole(accountId, roleCode);
     }
 }
