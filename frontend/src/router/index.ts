@@ -51,6 +51,12 @@ const router = createRouter({
           component: () => import('@/modules/insight/views/AiInvocationsView.vue'),
           meta: { title: 'AI 调用记录' },
         },
+        {
+          path: 'insight/ai-skills',
+          name: 'insight-ai-skills',
+          component: () => import('@/modules/insight/views/AiSkillsView.vue'),
+          meta: { title: '智能体与技能目录' },
+        },
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },

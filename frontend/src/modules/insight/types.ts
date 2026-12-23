@@ -137,3 +137,44 @@ export interface CreateAiInvocationPayload {
   resultTarget?: string;
   inputPayload?: string;
 }
+
+export type AiSkillStatus = 'DRAFT' | 'TEST_PASSED' | 'TEST_FAILED' | 'PUBLISHED' | 'DISABLED';
+
+export interface AiSkillVersion {
+  id: number;
+  version: string;
+  status: AiSkillStatus;
+  configText: string | null;
+  testOutput: string | null;
+  testFailureReason: string | null;
+  testedBy: string | null;
+  testedAt: string | null;
+  simulated: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiSkill {
+  id: number;
+  agentCode: string;
+  agentName: string;
+  skillCode: string;
+  name: string;
+  purpose: string;
+  allowedMaterials: string | null;
+  returnTarget: string | null;
+  publishedVersion: string | null;
+  latestVersion: string | null;
+  latestStatus: AiSkillStatus | null;
+  versions: AiSkillVersion[];
+}
+
+export interface CreateAiSkillPayload {
+  agentCode: string;
+  agentName: string;
+  skillCode: string;
+  name: string;
+  purpose: string;
+  allowedMaterials?: string;
+  returnTarget?: string;
+}
