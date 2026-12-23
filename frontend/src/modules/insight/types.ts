@@ -85,3 +85,55 @@ export interface StudentDetail {
   firstReviewDecidedAt: string | null;
   versions: SubmissionVersion[];
 }
+
+export type AiInvocationStatus = 'PENDING' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'MANUAL_HANDLED';
+
+export interface AiInvocation {
+  id: number;
+  bizType: string;
+  bizId: string;
+  capabilityCode: string;
+  capabilityVersion: string;
+  inputVersion: string | null;
+  initiatorId: string;
+  status: AiInvocationStatus;
+  resultTarget: string | null;
+  simulated: boolean;
+  errorCode: string | null;
+  errorMessage: string | null;
+  adoptedAttemptId: number | null;
+  adoptedOutput: string | null;
+  confirmedBy: string | null;
+  confirmedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiAttempt {
+  id: number;
+  attemptNo: number;
+  status: 'SUCCEEDED' | 'FAILED';
+  simulated: boolean;
+  output: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  lateResult: boolean;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface AiInvocationDetail {
+  invocation: AiInvocation;
+  attempts: AiAttempt[];
+}
+
+export interface CreateAiInvocationPayload {
+  bizType: string;
+  bizId: string;
+  capabilityCode: string;
+  capabilityVersion: string;
+  inputVersion?: string;
+  initiatorId: string;
+  resultTarget?: string;
+  inputPayload?: string;
+}
