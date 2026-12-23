@@ -1,0 +1,87 @@
+export type StudentStatus = 'PENDING_SUBMIT' | 'PENDING_REVIEW' | 'RETURNED' | 'PASSED';
+
+export interface RateView {
+  numerator: number;
+  denominator: number;
+  percent: number | null;
+}
+
+export interface FirstReviewView {
+  averageMinutes: number | null;
+  reviewedStudentCount: number;
+  pendingReviewCount: number;
+}
+
+export interface BatchSummary {
+  batchId: string;
+  batchName: string;
+  className: string;
+  courseName: string;
+  deadline: string;
+  receivedCount: number;
+  simulated: boolean;
+  dataSource: string;
+}
+
+export interface BatchStatistics {
+  batchId: string;
+  batchName: string;
+  className: string;
+  courseName: string;
+  deadline: string;
+  simulated: boolean;
+  dataSource: string;
+  receivedCount: number;
+  submissionCount: number;
+  submittedCount: number;
+  resubmissionCount: number;
+  passedCount: number;
+  pendingSubmitCount: number;
+  pendingReviewCount: number;
+  returnedCount: number;
+  submitRate: RateView;
+  passRate: RateView;
+  firstReview: FirstReviewView;
+}
+
+export interface StudentRow {
+  studentId: string;
+  studentNo: string;
+  studentName: string;
+  status: StudentStatus;
+  latestVersionNo: number | null;
+  submissionCount: number;
+  firstSubmittedAt: string | null;
+  lastSubmittedAt: string | null;
+  firstReviewDecidedAt: string | null;
+}
+
+export interface StudentPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: StudentRow[];
+}
+
+export interface ReviewView {
+  result: 'PASSED' | 'RETURNED';
+  decidedAt: string | null;
+  comment: string | null;
+}
+
+export interface SubmissionVersion {
+  versionNo: number;
+  submittedAt: string | null;
+  review: ReviewView | null;
+}
+
+export interface StudentDetail {
+  studentId: string;
+  studentNo: string;
+  studentName: string;
+  status: StudentStatus;
+  submissionCount: number;
+  firstSubmittedAt: string | null;
+  firstReviewDecidedAt: string | null;
+  versions: SubmissionVersion[];
+}
