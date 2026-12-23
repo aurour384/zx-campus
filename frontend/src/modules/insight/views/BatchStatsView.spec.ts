@@ -14,11 +14,11 @@ vi.mock('../api/batchStats', () => ({
 
 const batches: BatchSummary[] = [
   {
-    batchId: 'sample-batch-01',
-    batchName: '样例作业批次 · 需求文档与原型',
-    className: '01 班',
+    batchId: '6500',
+    batchName: '统计口径样例批次',
+    className: '知行课堂-2026春-软件2班',
     courseName: 'Web 全栈实战',
-    deadline: '2026-12-26T18:00:00+08:00',
+    deadline: '2026-12-22T23:59:59+08:00',
     receivedCount: 20,
     simulated: true,
     dataSource: 'SAMPLE',
@@ -26,11 +26,11 @@ const batches: BatchSummary[] = [
 ];
 
 const statistics: BatchStatistics = {
-  batchId: 'sample-batch-01',
-  batchName: '样例作业批次 · 需求文档与原型',
-  className: '01 班',
+  batchId: '6500',
+  batchName: '统计口径样例批次',
+  className: '知行课堂-2026春-软件2班',
   courseName: 'Web 全栈实战',
-  deadline: '2026-12-26T18:00:00+08:00',
+  deadline: '2026-12-22T23:59:59+08:00',
   simulated: true,
   dataSource: 'SAMPLE',
   receivedCount: 20,
@@ -43,7 +43,7 @@ const statistics: BatchStatistics = {
   returnedCount: 1,
   submitRate: { numerator: 16, denominator: 20, percent: 80 },
   passRate: { numerator: 12, denominator: 20, percent: 60 },
-  firstReview: { averageMinutes: 216, reviewedStudentCount: 14, pendingReviewCount: 3 },
+  firstReview: { averageMinutes: 432, reviewedStudentCount: 14, pendingReviewCount: 3 },
 };
 
 const students: StudentPage = {
@@ -52,15 +52,15 @@ const students: StudentPage = {
   pageSize: 10,
   items: [
     {
-      studentId: 's001',
-      studentNo: '20260101',
-      studentName: '陈思宁',
+      studentId: '3113',
+      studentNo: 'S3113',
+      studentName: '许一鸣',
       status: 'PENDING_REVIEW',
       latestVersionNo: 2,
       submissionCount: 2,
-      firstSubmittedAt: '2026-12-23T14:10:00+08:00',
-      lastSubmittedAt: '2026-12-24T09:05:00+08:00',
-      firstReviewDecidedAt: '2026-12-23T16:30:00+08:00',
+      firstSubmittedAt: '2026-12-21T12:00:00+08:00',
+      lastSubmittedAt: '2026-12-22T15:00:00+08:00',
+      firstReviewDecidedAt: '2026-12-22T09:00:00+08:00',
     },
   ],
 };
@@ -90,9 +90,9 @@ describe('BatchStatsView', () => {
     expect(text).toContain('16 / 20 人');
     expect(text).toContain('12 / 20 人');
     expect(text).toContain('18');
-    expect(text).toContain('陈思宁');
+    expect(text).toContain('许一鸣');
     expect(text).toContain('待审核');
-    expect(api.fetchBatchStudents).toHaveBeenCalledWith('sample-batch-01', {
+    expect(api.fetchBatchStudents).toHaveBeenCalledWith('6500', {
       status: undefined,
       keyword: undefined,
       page: 1,

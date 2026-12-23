@@ -16,15 +16,16 @@ import org.springframework.stereotype.Component;
 
 /**
  * 样例数据适配器（模拟，不是真实教学数据）。
- * 验收样例见需求 3.15 / 设计规范第 5、18 页：20 人接收，4 人待提交、3 人待审核、
- * 1 人待修改、12 人已通过；16 人提交过，其中 2 次补交，共 18 次提交。
+ * 批次 6500（统计口径样例）与 6600（零接收）的编号、学生编号、提交与审核时间对齐
+ * docs/teaching/samples/statistics-contract.json：20 人接收，16 人提交过，其中 2 次补交，
+ * 共 18 次提交，12 人通过；提交率 80%、通过率 60%。学生姓名与 Sxxxx 学号为演示占位。
  * 待 teaching 模块提供真实查询接口后替换为真实适配器。
  */
 @Component
 public class SampleBatchRecordAdapter implements BatchRecordQueryPort {
 
-    public static final String SAMPLE_BATCH_ID = "sample-batch-01";
-    public static final String EMPTY_BATCH_ID = "sample-batch-empty";
+    public static final String SAMPLE_BATCH_ID = "6500";
+    public static final String EMPTY_BATCH_ID = "6600";
 
     private static final ZoneOffset CST = ZoneOffset.ofHours(8);
 
@@ -57,59 +58,59 @@ public class SampleBatchRecordAdapter implements BatchRecordQueryPort {
 
     private static BatchRecord sampleBatch() {
         List<ReceiverRecord> receivers = List.of(
-                // 待审核：v1 退回后补交 v2
-                receiver("s001", "20260101", "陈思宁",
-                        reviewed(1, at(23, 14, 10), ReviewResult.RETURNED, at(23, 16, 30),
+                // 3101：v1 退回，v2 通过（补交 1 次）
+                receiver("3101", "S3101", "陈思宁",
+                        reviewed(1, at(21, 10, 0), ReviewResult.RETURNED, at(21, 15, 0),
                                 "缺少个人分支地址，补交时请填写本次作业仓库中的分支"),
-                        submitted(2, at(24, 9, 5))),
-                // 已通过：v1 退回，v2 通过
-                receiver("s002", "20260102", "周子墨",
-                        reviewed(1, at(23, 10, 5), ReviewResult.RETURNED, at(23, 11, 20),
-                                "需求文档缺少验收范围，请补充后补交"),
-                        reviewed(2, at(23, 15, 0), ReviewResult.PASSED, at(23, 16, 10), null)),
-                receiver("s003", "20260103", "林可欣",
-                        reviewed(1, at(23, 9, 40), ReviewResult.PASSED, at(23, 10, 50), null)),
-                receiver("s004", "20260104", "黄泽宇",
-                        reviewed(1, at(23, 20, 15), ReviewResult.PASSED, at(24, 9, 30), null)),
-                receiver("s005", "20260105", "苏晓萌",
-                        reviewed(1, at(24, 8, 50), ReviewResult.PASSED, at(24, 9, 40), null)),
-                receiver("s006", "20260106", "吴嘉豪",
-                        reviewed(1, at(24, 10, 10), ReviewResult.PASSED, at(24, 11, 5), null)),
-                receiver("s007", "20260107", "郑婉清",
-                        reviewed(1, at(24, 12, 20), ReviewResult.PASSED, at(24, 13, 15), null)),
-                receiver("s008", "20260108", "冯浩然",
-                        reviewed(1, at(24, 14, 0), ReviewResult.PASSED, at(24, 15, 20), null)),
-                receiver("s009", "20260109", "蒋思远",
-                        reviewed(1, at(24, 16, 45), ReviewResult.PASSED, at(24, 17, 40), null)),
-                receiver("s010", "20260110", "沈雨桐",
-                        reviewed(1, at(24, 19, 30), ReviewResult.PASSED, at(25, 8, 50), null)),
-                receiver("s011", "20260111", "韩明哲",
-                        reviewed(1, at(25, 9, 10), ReviewResult.PASSED, at(25, 9, 50), null)),
-                receiver("s012", "20260112", "曹诗涵",
-                        reviewed(1, at(25, 10, 30), ReviewResult.PASSED, at(25, 11, 20), null)),
-                receiver("s013", "20260113", "许一鸣",
-                        reviewed(1, at(25, 13, 0), ReviewResult.PASSED, at(25, 13, 45), null)),
-                // 待审核：首次提交
-                receiver("s014", "20260114", "邓欣怡",
-                        submitted(1, at(25, 15, 20))),
-                receiver("s015", "20260115", "罗天宇",
-                        submitted(1, at(25, 18, 5))),
-                // 待修改
-                receiver("s016", "20260116", "高梓涵",
-                        reviewed(1, at(24, 20, 40), ReviewResult.RETURNED, at(25, 8, 30),
-                                "原型未标注核心流程，修改后补交")),
-                // 待提交
-                receiver("s017", "20260117", "梁博文"),
-                receiver("s018", "20260118", "谢梦琪"),
-                receiver("s019", "20260119", "唐健"),
-                receiver("s020", "20260120", "严若溪")
+                        reviewed(2, at(22, 9, 0), ReviewResult.PASSED, at(22, 10, 0), null)),
+                receiver("3102", "S3102", "周子墨",
+                        reviewed(1, at(21, 10, 10), ReviewResult.PASSED, at(21, 15, 10), null)),
+                receiver("3103", "S3103", "林可欣",
+                        reviewed(1, at(21, 10, 20), ReviewResult.PASSED, at(21, 15, 20), null)),
+                receiver("3104", "S3104", "黄泽宇",
+                        reviewed(1, at(21, 10, 30), ReviewResult.PASSED, at(21, 15, 30), null)),
+                receiver("3105", "S3105", "苏晓萌",
+                        reviewed(1, at(21, 10, 40), ReviewResult.PASSED, at(21, 15, 40), null)),
+                receiver("3106", "S3106", "吴嘉豪",
+                        reviewed(1, at(21, 10, 50), ReviewResult.PASSED, at(21, 15, 50), null)),
+                receiver("3107", "S3107", "郑婉清",
+                        reviewed(1, at(21, 11, 0), ReviewResult.PASSED, at(21, 16, 0), null)),
+                receiver("3108", "S3108", "冯浩然",
+                        reviewed(1, at(21, 11, 10), ReviewResult.PASSED, at(21, 16, 10), null)),
+                receiver("3109", "S3109", "蒋思远",
+                        reviewed(1, at(21, 11, 20), ReviewResult.PASSED, at(21, 16, 20), null)),
+                receiver("3110", "S3110", "沈雨桐",
+                        reviewed(1, at(21, 11, 30), ReviewResult.PASSED, at(21, 16, 30), null)),
+                receiver("3111", "S3111", "韩明哲",
+                        reviewed(1, at(21, 11, 40), ReviewResult.PASSED, at(21, 17, 0), null)),
+                receiver("3112", "S3112", "曹诗涵",
+                        reviewed(1, at(21, 11, 50), ReviewResult.PASSED, at(21, 16, 50), null)),
+                // 3113：v1 退回，v2 已提交待审核（补交 1 次）
+                receiver("3113", "S3113", "许一鸣",
+                        reviewed(1, at(21, 12, 0), ReviewResult.RETURNED, at(22, 9, 0),
+                                "原型未标注核心流程，修改后补交"),
+                        submitted(2, at(22, 15, 0))),
+                // 3114、3115：首次提交待审核
+                receiver("3114", "S3114", "邓欣怡",
+                        submitted(1, at(21, 13, 0))),
+                receiver("3115", "S3115", "罗天宇",
+                        submitted(1, at(21, 13, 30))),
+                // 3116：已退回待修改
+                receiver("3116", "S3116", "高梓涵",
+                        reviewed(1, at(21, 14, 0), ReviewResult.RETURNED, at(22, 9, 30),
+                                "需求文档缺少验收范围，修改后补交")),
+                // 3117–3120：待提交
+                receiver("3117", "S3117", "梁博文"),
+                receiver("3118", "S3118", "谢梦琪"),
+                receiver("3119", "S3119", "唐健"),
+                receiver("3120", "S3120", "严若溪")
         );
         return new BatchRecord(
                 SAMPLE_BATCH_ID,
-                "样例作业批次 · 需求文档与原型",
-                "01 班",
+                "统计口径样例批次",
+                "知行课堂-2026春-软件2班",
                 "Web 全栈实战",
-                OffsetDateTime.of(2026, 12, 26, 18, 0, 0, 0, CST),
+                OffsetDateTime.of(2026, 12, 22, 23, 59, 59, 0, CST),
                 true,
                 receivers
         );
@@ -118,10 +119,10 @@ public class SampleBatchRecordAdapter implements BatchRecordQueryPort {
     private static BatchRecord emptyBatch() {
         return new BatchRecord(
                 EMPTY_BATCH_ID,
-                "样例作业批次 · 空名单",
-                "02 班",
+                "零接收样例批次",
+                "知行课堂-2026春-软件2班",
                 "Web 全栈实战",
-                OffsetDateTime.of(2026, 12, 27, 18, 0, 0, 0, CST),
+                OffsetDateTime.of(2026, 12, 22, 23, 59, 59, 0, CST),
                 true,
                 List.of()
         );

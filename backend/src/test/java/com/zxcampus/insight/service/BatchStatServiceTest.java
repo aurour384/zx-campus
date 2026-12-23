@@ -50,7 +50,7 @@ class BatchStatServiceTest {
         assertThat(stats.passRate().denominator()).isEqualTo(20);
         assertThat(stats.firstReview().reviewedStudentCount()).isEqualTo(14);
         assertThat(stats.firstReview().pendingReviewCount()).isEqualTo(3);
-        assertThat(stats.firstReview().averageMinutes()).isEqualTo(216);
+        assertThat(stats.firstReview().averageMinutes()).isEqualTo(432);
         assertThat(stats.simulated()).isTrue();
         assertThat(stats.dataSource()).isEqualTo("SAMPLE");
     }
@@ -128,7 +128,7 @@ class BatchStatServiceTest {
         assertThat(pendingReview.total()).isEqualTo(3);
         assertThat(pendingReview.items())
                 .extracting(StudentRowView::studentName)
-                .containsExactly("陈思宁", "邓欣怡", "罗天宇");
+                .containsExactly("许一鸣", "邓欣怡", "罗天宇");
         assertThat(pendingReview.items().get(0).latestVersionNo()).isEqualTo(2);
         assertThat(pendingReview.items().get(0).submissionCount()).isEqualTo(2);
 
@@ -143,11 +143,11 @@ class BatchStatServiceTest {
         StudentPageView byName = sampleService.listStudents(
                 SampleBatchRecordAdapter.SAMPLE_BATCH_ID, null, "陈思宁", 1, 10);
         assertThat(byName.total()).isEqualTo(1);
-        assertThat(byName.items().get(0).studentNo()).isEqualTo("20260101");
-        assertThat(byName.items().get(0).status()).isEqualTo(StudentStatus.PENDING_REVIEW);
+        assertThat(byName.items().get(0).studentNo()).isEqualTo("S3101");
+        assertThat(byName.items().get(0).status()).isEqualTo(StudentStatus.PASSED);
 
         StudentPageView byNo = sampleService.listStudents(
-                SampleBatchRecordAdapter.SAMPLE_BATCH_ID, null, " 20260120 ", 1, 10);
+                SampleBatchRecordAdapter.SAMPLE_BATCH_ID, null, " S3120 ", 1, 10);
         assertThat(byNo.total()).isEqualTo(1);
         assertThat(byNo.items().get(0).studentName()).isEqualTo("严若溪");
         assertThat(byNo.items().get(0).status()).isEqualTo(StudentStatus.PENDING_SUBMIT);
@@ -156,7 +156,7 @@ class BatchStatServiceTest {
                 SampleBatchRecordAdapter.SAMPLE_BATCH_ID, StudentStatus.PASSED, null, 2, 5);
         assertThat(page2.total()).isEqualTo(12);
         assertThat(page2.items()).hasSize(5);
-        assertThat(page2.items().get(0).studentNo()).isEqualTo("20260107");
+        assertThat(page2.items().get(0).studentNo()).isEqualTo("S3106");
     }
 
     @Test
@@ -173,23 +173,28 @@ class BatchStatServiceTest {
 
     @Test
     void studentDetailListsVersionsInOrderWithReview() {
-        StudentDetailView detail = sampleService.getStudentDetail(SampleBatchRecordAdapter.SAMPLE_BATCH_ID, "s001");
+        StudentDetailView detail = sampleService.getStudentDetail(SampleBatchRecordAdapter.SAMPLE_BATCH_ID, "3101");
 
         assertThat(detail.studentName()).isEqualTo("陈思宁");
-        assertThat(detail.status()).isEqualTo(StudentStatus.PENDING_REVIEW);
+        assertThat(detail.status()).isEqualTo(StudentStatus.PASSED);
         assertThat(detail.submissionCount()).isEqualTo(2);
         assertThat(detail.versions()).hasSize(2);
         assertThat(detail.versions().get(0).versionNo()).isEqualTo(1);
         assertThat(detail.versions().get(0).review().result()).isEqualTo("RETURNED");
         assertThat(detail.versions().get(0).review().comment()).contains("分支");
         assertThat(detail.versions().get(1).versionNo()).isEqualTo(2);
-        assertThat(detail.versions().get(1).review()).isNull();
+        assertThat(detail.versions().get(1).review().result()).isEqualTo("PASSED");
+
+        StudentDetailView resubmitted = sampleService.getStudentDetail(
+                SampleBatchRecordAdapter.SAMPLE_BATCH_ID, "3113");
+        assertThat(resubmitted.status()).isEqualTo(StudentStatus.PENDING_REVIEW);
+        assertThat(resubmitted.versions().get(1).review()).isNull();
     }
 
     @Test
     void studentDetailRejectsNonReceiver() {
         assertThatThrownBy(() -> sampleService.getStudentDetail(
-                SampleBatchRecordAdapter.SAMPLE_BATCH_ID, "s999"))
+                SampleBatchRecordAdapter.SAMPLE_BATCH_ID, "3199"))
                 .isInstanceOf(ApiException.class)
                 .satisfies(ex -> {
                     ApiException api = (ApiException) ex;
