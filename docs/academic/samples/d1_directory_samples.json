@@ -1,0 +1,85 @@
+{
+  "notice": "模拟样例，仅用于 D1 编号与字段对齐，不得记为真实业务验收通过",
+  "task": "甲07 · 两班、两师、两生及课程换版样例",
+  "numberingContract": {
+    "classId": "甲02 分配，BIGINT UNSIGNED，接口以字符串传输",
+    "teacherId": "甲01 分配，与丁02 账号绑定",
+    "studentId": "甲02 分配，与丁02 账号绑定",
+    "courseVersionId": "甲03 发布，旧班级仍引用原版本",
+    "sessionId": "甲04 排课生成，D1 仅占位对齐",
+    "accountId": "丁02 账号标识，甲只存绑定字段不创建账号"
+  },
+  "teachers": [
+    {
+      "teacherId": "2001",
+      "employeeNo": "T2001",
+      "name": "张豪",
+      "accountId": "2001",
+      "teachingDirection": "Web 全栈",
+      "qualification": "讲师",
+      "phone": "13800002001",
+      "email": "zhanghao@example.edu",
+      "status": "ACTIVE"
+    },
+    {
+      "teacherId": "2002",
+      "employeeNo": "T2002",
+      "name": "李文博",
+      "accountId": "2002",
+      "teachingDirection": "Java 后端",
+      "qualification": "讲师",
+      "phone": "13800002002",
+      "email": "liwenbo@example.edu",
+      "status": "ACTIVE"
+    }
+  ],
+  "classes": [
+    {
+      "classId": "1001",
+      "classCode": "ZX-2026-A",
+      "name": "知行课堂-2026春-软件1班",
+      "headTeacherId": "2001",
+      "courseVersionId": "4001",
+      "status": "ACTIVE"
+    },
+    {
+      "classId": "1002",
+      "classCode": "ZX-2026-B",
+      "name": "知行课堂-2026春-软件2班",
+      "headTeacherId": "2002",
+      "courseVersionId": "4002",
+      "status": "ACTIVE"
+    }
+  ],
+  "students": [
+    {
+      "studentId": "3001",
+      "studentNo": "S3001",
+      "name": "陈思宁",
+      "major": "软件技术",
+      "classId": "1001",
+      "accountId": "3001",
+      "status": "ACTIVE"
+    },
+    {
+      "studentId": "3002",
+      "studentNo": "S3002",
+      "name": "周子墨",
+      "major": "软件技术",
+      "classId": "1001",
+      "accountId": "3002",
+      "status": "ACTIVE"
+    }
+  ],
+  "courseVersionSwap": {
+    "oldVersionId": "4001",
+    "newVersionId": "4002",
+    "rule": "旧班 1001 仍按 4001 查看原教学内容与旧批次引用；新班 1002 可绑定 4002。课程四级目录正文由甲03（D2）实现，本样例仅锁定版本编号与引用关系。"
+  },
+  "rosterExpectation": {
+    "classId": "1001",
+    "headTeacherId": "2001",
+    "studentIds": ["3001", "3002"],
+    "note": "T1(2001) 负责 A 班；T2(2002) 只负责 B 班 1002，D1 阶段 B 班暂无学生，T2 不得查看或批改 A 班作品。"
+  }
+}
