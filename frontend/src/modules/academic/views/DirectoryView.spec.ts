@@ -6,6 +6,7 @@ import DirectoryView from './DirectoryView.vue';
 vi.mock('../api/directory', () => ({
   fetchTeachers: vi.fn(),
   createTeacher: vi.fn(),
+  bindTeacherAccount: vi.fn(),
   fetchClasses: vi.fn(),
   createClass: vi.fn(),
   fetchRoster: vi.fn(),
@@ -93,6 +94,35 @@ describe('DirectoryView', () => {
       teachingDirection: undefined,
     });
     expect(wrapper.find('[role="status"]').text()).toContain('教师已建档');
+  });
+
+  it('shows class name instead of class id after transfer', async () => {
+    const secondClass = { ...classInfo, classId: '1002', classCode: 'ZX-2026-B', name: '知行课堂-2026春-软件2班' };
+    api.fetchClasses.mockResolvedValue([classInfo, secondClass]);
+    api.assignStudentClass.mockResolvedValue({ ...student, classId: '1002' });
+    const wrapper = mount(DirectoryView);
+    await flushPromises();
+
+    await wrapper.find('[data-test="transfer-3001"]').setValue('1002');
+    await wrapper.find('[data-test="transfer-3001"]').trigger('change');
+    await wrapper.findAll('button').find(btn => btn.text() === '分班 / 转班')!.trigger('click');
+    await flushPromises();
+
+    expect(api.assignStudentClass).toHaveBeenCalledWith('3001', '1002');
+    expect(wrapper.find('[role="status"]').text()).toContain('知行课堂-2026春-软件2班');
+  });
+
+  it('binds teacher account through the rebind entry', async () => {
+    api.bindTeacherAccount.mockResolvedValue({ ...teacher, accountId: '9001' });
+    const wrapper = mount(DirectoryView);
+    await flushPromises();
+
+    await wrapper.find('[data-test="bind-account-2001"]').setValue('9001');
+    await wrapper.find('[data-test="submit-bind-2001"]').trigger('click');
+    await flushPromises();
+
+    expect(api.bindTeacherAccount).toHaveBeenCalledWith('2001', '9001');
+    expect(wrapper.find('[role="status"]').text()).toContain('已绑定账号 9001');
   });
 
   it('shows error with retry button when loading fails', async () => {

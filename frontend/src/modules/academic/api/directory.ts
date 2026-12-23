@@ -19,6 +19,14 @@ export async function createTeacher(request: TeacherCreateRequest): Promise<Teac
   return data;
 }
 
+export async function bindTeacherAccount(teacherId: string, accountId: string): Promise<TeacherView> {
+  const { data } = await http.put<TeacherView>(
+    `/academic/teachers/${encodeURIComponent(teacherId)}/account`,
+    { accountId },
+  );
+  return data;
+}
+
 export async function fetchClasses(): Promise<ClassView[]> {
   const { data } = await http.get<ClassView[]>('/academic/classes');
   return data;

@@ -20,6 +20,7 @@ import com.zxcampus.common.api.ApiException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,7 +72,11 @@ public class AcademicDirectoryService {
         entity.setStatus("ACTIVE");
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
-        teacherMapper.insert(entity);
+        try {
+            teacherMapper.insert(entity);
+        } catch (DataIntegrityViolationException ex) {
+            throw duplicateConflict(ex, "DUPLICATE_EMPLOYEE_NO", "工号已存在，请以工号区分同名教师");
+        }
         return toTeacherView(entity);
     }
 
@@ -82,7 +87,11 @@ public class AcademicDirectoryService {
         ensureAccountAvailable(accountId, "该账号已绑定其他教师档案");
         teacher.setAccountId(accountId);
         teacher.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
-        teacherMapper.updateById(teacher);
+        try {
+            teacherMapper.updateById(teacher);
+        } catch (DataIntegrityViolationException ex) {
+            throw duplicateConflict(ex, "ACCOUNT_ALREADY_BOUND", "该账号已绑定其他教师档案");
+        }
         return toTeacherView(teacher);
     }
 
@@ -113,7 +122,11 @@ public class AcademicDirectoryService {
         entity.setStatus("ACTIVE");
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
-        classMapper.insert(entity);
+        try {
+            classMapper.insert(entity);
+        } catch (DataIntegrityViolationException ex) {
+            throw duplicateConflict(ex, "DUPLICATE_CLASS_CODE", "班级编码已存在");
+        }
         return toClassView(entity);
     }
 
@@ -174,7 +187,11 @@ public class AcademicDirectoryService {
         entity.setStatus("ACTIVE");
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
-        studentMapper.insert(entity);
+        try {
+            studentMapper.insert(entity);
+        } catch (DataIntegrityViolationException ex) {
+            throw duplicateConflict(ex, "DUPLICATE_STUDENT_NO", "学号已存在");
+        }
         return toStudentView(entity);
     }
 
@@ -249,6 +266,20 @@ public class AcademicDirectoryService {
 
     private static ApiException conflict(String code, String message) {
         return new ApiException(HttpStatus.CONFLICT, code, message);
+    }
+
+    /** 兜住 selectCount 与 insert/update 之间的并发唯一键冲突，避免对外暴露 500。 */
+    private static ApiException duplicateConflict(
+            DataIntegrityViolationException ex, String code, String message) {
+        Throwable cause = ex.getMostSpecificCause();
+        String detail = cause == null ? "" : String.valueOf(cause.getMessage());
+        if (detail.contains("uk_teacher_account_id") || detail.contains("uk_student_account_id")) {
+            return conflict("ACCOUNT_ALREADY_BOUND", "该账号已绑定其他档案");
+        }
+        if (detail.contains("fk_student_class")) {
+            return ApiException.badRequest("VALIDATION_ERROR", "所选班级不存在");
+        }
+        return conflict(code, message);
     }
 
     private static TeacherView toTeacherView(TeacherEntity entity) {

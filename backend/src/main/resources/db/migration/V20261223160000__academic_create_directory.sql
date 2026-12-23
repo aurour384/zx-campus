@@ -47,6 +47,7 @@ CREATE TABLE academic_student (
     PRIMARY KEY (id),
     UNIQUE KEY uk_student_student_no (student_no),
     UNIQUE KEY uk_student_account_id (account_id),
-    KEY idx_student_class (class_id)
+    KEY idx_student_class (class_id),
+    CONSTRAINT fk_student_class FOREIGN KEY (class_id) REFERENCES academic_class (id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci
   COMMENT = '学生学籍与当前班级';

@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue';
 import {
   assignStudentClass,
+  bindTeacherAccount,
   createClass,
   createStudent,
   createTeacher,
@@ -26,6 +27,7 @@ const error = ref('');
 const formError = ref('');
 const notice = ref('');
 const assignmentTargets = reactive<Record<string, string>>({});
+const accountTargets = reactive<Record<string, string>>({});
 
 const teacherForm = reactive({ employeeNo: '', name: '', accountId: '', teachingDirection: '' });
 const classForm = reactive({ classCode: '', name: '', headTeacherId: '', courseVersionId: '' });
@@ -166,7 +168,29 @@ async function changeStudentClass(student: StudentView): Promise<void> {
   notice.value = '';
   try {
     const updated = await assignStudentClass(student.studentId, target);
-    notice.value = `${updated.name} 当前班级已更新为 ${target}（旧记录未改写）`;
+    const targetName = classes.value.find(item => item.classId === target)?.name ?? target;
+    notice.value = `${updated.name} 当前班级已更新为 ${targetName}（旧记录未改写）`;
+    await loadAll();
+  } catch (err) {
+    formError.value = messageOf(err);
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function changeTeacherAccount(teacher: TeacherView): Promise<void> {
+  const accountId = (accountTargets[teacher.teacherId] ?? '').trim();
+  if (!accountId) {
+    formError.value = '请输入要绑定的账号标识';
+    return;
+  }
+  submitting.value = true;
+  formError.value = '';
+  notice.value = '';
+  try {
+    const updated = await bindTeacherAccount(teacher.teacherId, accountId);
+    notice.value = `${updated.name} 已绑定账号 ${updated.accountId}`;
+    accountTargets[teacher.teacherId] = '';
     await loadAll();
   } catch (err) {
     formError.value = messageOf(err);
@@ -254,12 +278,27 @@ onMounted(loadAll);
           <button type="submit" :disabled="submitting" data-test="submit-teacher">新建教师</button>
         </form>
         <p v-if="teachers.length === 0" class="muted">暂无教师档案。</p>
-        <ul v-else class="list">
-          <li v-for="teacher in teachers" :key="teacher.teacherId">
-            {{ teacher.employeeNo }} · {{ teacher.name }}
-            <span class="muted">（{{ teacher.teachingDirection ?? '未填方向' }}）</span>
-          </li>
-        </ul>
+        <div v-else>
+          <div v-for="teacher in teachers" :key="teacher.teacherId" class="assignment-row">
+            <span>
+              {{ teacher.employeeNo }} · {{ teacher.name }}
+              <span class="muted">（{{ teacher.teachingDirection ?? '未填方向' }}，账号 {{ teacher.accountId ?? '未绑定' }}）</span>
+            </span>
+            <input
+              v-model="accountTargets[teacher.teacherId]"
+              :data-test="`bind-account-${teacher.teacherId}`"
+              placeholder="改绑账号标识"
+            />
+            <button
+              type="button"
+              :disabled="submitting"
+              :data-test="`submit-bind-${teacher.teacherId}`"
+              @click="changeTeacherAccount(teacher)"
+            >
+              改绑账号
+            </button>
+          </div>
+        </div>
       </section>
 
       <section class="panel">

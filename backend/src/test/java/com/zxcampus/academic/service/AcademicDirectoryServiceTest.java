@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.zxcampus.academic.dto.AccountBindingRequest;
 import com.zxcampus.academic.dto.ClassAssignmentRequest;
 import com.zxcampus.academic.dto.ClassRequest;
 import com.zxcampus.academic.dto.RosterView;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 
 @ExtendWith(MockitoExtension.class)
@@ -125,6 +127,67 @@ class AcademicDirectoryServiceTest {
                 .isInstanceOf(ApiException.class)
                 .satisfies(ex -> assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
         verify(classMapper, never()).insert(any(ClassEntity.class));
+    }
+
+    @Test
+    void concurrentDuplicateEmployeeNoReturns409InsteadOf500() {
+        when(teacherMapper.selectCount(any())).thenReturn(0L);
+        when(teacherMapper.insert(any(TeacherEntity.class)))
+                .thenThrow(new DuplicateKeyException("Duplicate entry 'T2001' for key 'academic_teacher.uk_teacher_employee_no'"));
+
+        assertThatThrownBy(() -> service.createTeacher(new TeacherRequest("T2001", "张豪", null, null, null, null, null)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(((ApiException) ex).getCode()).isEqualTo("DUPLICATE_EMPLOYEE_NO");
+                });
+    }
+
+    @Test
+    void concurrentDuplicateClassCodeReturns409() {
+        when(classMapper.selectCount(any())).thenReturn(0L);
+        when(classMapper.insert(any(ClassEntity.class)))
+                .thenThrow(new DuplicateKeyException("Duplicate entry 'ZX-2026-A' for key 'academic_class.uk_class_code'"));
+
+        assertThatThrownBy(() -> service.createClass(new ClassRequest("ZX-2026-A", "1班", null, null)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(((ApiException) ex).getCode()).isEqualTo("DUPLICATE_CLASS_CODE");
+                });
+    }
+
+    @Test
+    void concurrentDuplicateStudentNoReturns409() {
+        when(studentMapper.selectCount(any())).thenReturn(0L);
+        when(studentMapper.insert(any(StudentEntity.class)))
+                .thenThrow(new DuplicateKeyException("Duplicate entry 'S3001' for key 'academic_student.uk_student_student_no'"));
+
+        assertThatThrownBy(() -> service.createStudent(new StudentRequest("S3001", "陈思宁", null, null, null, null, null)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(((ApiException) ex).getCode()).isEqualTo("DUPLICATE_STUDENT_NO");
+                });
+    }
+
+    @Test
+    void concurrentDuplicateAccountBindingReturns409() {
+        TeacherEntity teacher = new TeacherEntity();
+        teacher.setId(2001L);
+        teacher.setEmployeeNo("T2001");
+        teacher.setName("张豪");
+        when(teacherMapper.selectById(2001L)).thenReturn(teacher);
+        when(teacherMapper.selectCount(any())).thenReturn(0L);
+        when(teacherMapper.updateById(any(TeacherEntity.class)))
+                .thenThrow(new DuplicateKeyException("Duplicate entry '3001' for key 'academic_teacher.uk_teacher_account_id'"));
+
+        assertThatThrownBy(() -> service.bindTeacherAccount("2001", new AccountBindingRequest("3001")))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(((ApiException) ex).getCode()).isEqualTo("ACCOUNT_ALREADY_BOUND");
+                });
     }
 
     private static ClassEntity sampleClass() {
