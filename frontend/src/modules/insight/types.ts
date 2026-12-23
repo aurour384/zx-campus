@@ -178,3 +178,68 @@ export interface CreateAiSkillPayload {
   allowedMaterials?: string;
   returnTarget?: string;
 }
+
+export type AiWorkflowStatus = 'DRAFT' | 'VERIFIED' | 'VERIFY_FAILED' | 'PUBLISHED' | 'DISABLED';
+
+export interface AiWorkflowStep {
+  stepOrder: number;
+  skillCode: string;
+  skillVersion: string;
+  inputSource: string;
+  outputTarget: string;
+}
+
+export interface AiWorkflow {
+  id: number;
+  workflowCode: string;
+  name: string;
+  purpose: string;
+  scene: string | null;
+  status: AiWorkflowStatus;
+  verifiedBy: string | null;
+  verifiedAt: string | null;
+  verifyMessage: string | null;
+  publishedBy: string | null;
+  publishedAt: string | null;
+  disabledBy: string | null;
+  disabledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  steps: AiWorkflowStep[];
+}
+
+export interface AiWorkflowStepCheck {
+  stepOrder: number;
+  skillCode: string;
+  skillVersion: string;
+  inputSource: string;
+  outputTarget: string;
+  success: boolean;
+  output: string | null;
+  errorMessage: string | null;
+  simulated: boolean;
+}
+
+export interface AiWorkflowVerifyResult {
+  workflow: AiWorkflow;
+  checks: AiWorkflowStepCheck[];
+}
+
+export interface AiWorkflowStepRun {
+  stepOrder: number;
+  skillCode: string;
+  skillVersion: string;
+  outputTarget: string;
+  success: boolean;
+  output: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  simulated: boolean;
+}
+
+export interface AiWorkflowRunResult {
+  workflowId: number;
+  workflowCode: string;
+  success: boolean;
+  steps: AiWorkflowStepRun[];
+}

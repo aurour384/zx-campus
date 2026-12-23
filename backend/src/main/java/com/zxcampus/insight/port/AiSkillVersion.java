@@ -28,4 +28,10 @@ public record AiSkillVersion(
                 id, skillId, version, newStatus, configText, newTestOutput, newFailureReason,
                 newTestedBy, now, newSimulated, createdAt, now);
     }
+
+    public AiSkillVersion withStatus(AiSkillStatus newStatus, LocalDateTime now) {
+        return new AiSkillVersion(
+                id, skillId, version, newStatus, configText, testOutput, testFailureReason,
+                testedBy, testedAt, simulated, createdAt, now);
+    }
 }
