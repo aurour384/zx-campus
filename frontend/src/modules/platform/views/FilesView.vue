@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { ElMessage } from 'element-plus';
+import { computed, onMounted, ref } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { fetchClassScope } from '../api/admin';
-import { fetchFiles, fileDownloadUrl, uploadFile } from '../api/files';
+import { cleanupFile, fetchFiles, fileDownloadUrl, uploadFile } from '../api/files';
+import { useAuthStore } from '../stores/auth';
 import type { ClassScopeView, FileObjectView } from '../types';
+
+const auth = useAuthStore();
+const canCleanup = computed(() => auth.user?.activeRole === 'ADMIN');
 
 const files = ref<FileObjectView[]>([]);
 const scope = ref<ClassScopeView | null>(null);
@@ -55,6 +59,23 @@ async function loadData(): Promise<void> {
     errorMessage.value = error instanceof Error ? error.message : '加载文件失败';
   } finally {
     loading.value = false;
+  }
+}
+
+async function handleCleanup(file: FileObjectView): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `确认清理文件 ${file.fileName}（${file.fileId}）？被业务引用的文件会被拒绝。`,
+      '清理文件',
+      { type: 'warning' },
+    );
+    const cleaned = await cleanupFile(file.fileId);
+    ElMessage.success(`文件已标记为 ${cleaned.status}`);
+    await loadData();
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') {
+      ElMessage.error(error instanceof Error ? error.message : '清理失败');
+    }
   }
 }
 
@@ -112,9 +133,10 @@ onMounted(loadData);
       <el-table-column label="上传时间" width="180">
         <template #default="{ row }">{{ formatTime(row.uploadedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="100">
+      <el-table-column label="操作" width="170">
         <template #default="{ row }">
           <el-link type="primary" :href="fileDownloadUrl(row.fileId)" target="_blank">下载</el-link>
+          <el-button v-if="canCleanup" link type="danger" @click="handleCleanup(row)">清理</el-button>
         </template>
       </el-table-column>
     </el-table>

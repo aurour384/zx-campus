@@ -60,8 +60,20 @@ const router = createRouter({
         {
           path: 'platform/dictionaries',
           name: 'platform-dictionaries',
-          component: () => import('@/modules/platform/views/PlatformPlaceholderView.vue'),
+          component: () => import('@/modules/platform/views/DictionariesView.vue'),
           meta: { title: '字典与参数' },
+        },
+        {
+          path: 'platform/messages',
+          name: 'platform-messages',
+          component: () => import('@/modules/platform/views/MessagesView.vue'),
+          meta: { title: '消息与待办' },
+        },
+        {
+          path: 'platform/audit-logs',
+          name: 'platform-audit-logs',
+          component: () => import('@/modules/platform/views/AuditLogsView.vue'),
+          meta: { title: '操作日志' },
         },
         {
           path: 'platform/files',

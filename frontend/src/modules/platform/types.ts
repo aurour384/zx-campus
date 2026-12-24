@@ -68,3 +68,71 @@ export interface VideoView {
   uploadedBy: string;
   createdAt: string;
 }
+
+export interface DictionaryTypeView {
+  typeId: string;
+  code: string;
+  name: string;
+  status: string;
+  sortOrder: number;
+}
+
+export interface DictionaryItemView {
+  itemId: string;
+  typeId: string;
+  code: string;
+  label: string;
+  storageValue: string;
+  status: string;
+  sortOrder: number;
+}
+
+export interface ParameterView {
+  parameterId: string;
+  key: string;
+  value: string;
+  valueType: string;
+  description: string | null;
+  status: string;
+  version: number;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+export interface ParameterHistoryView {
+  historyId: string;
+  parameterId: string;
+  key: string;
+  version: number;
+  value: string;
+  updatedBy: string | null;
+  changedAt: string | null;
+  changeNote: string | null;
+}
+
+export interface MessageView {
+  messageId: string;
+  recipientAccountId: string;
+  eventKey: string;
+  title: string;
+  content: string | null;
+  sourceType: string | null;
+  sourceId: string | null;
+  actionPath: string | null;
+  readAt: string | null;
+  completedAt: string | null;
+  createdAt: string | null;
+}
+
+export interface AuditLogView {
+  auditId: string;
+  actorAccountId: string | null;
+  actorUsername: string | null;
+  action: string;
+  targetType: string | null;
+  targetId: string | null;
+  result: string;
+  detail: string | null;
+  traceId: string | null;
+  createdAt: string | null;
+}
