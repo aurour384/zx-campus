@@ -173,3 +173,36 @@ export interface SessionRescheduleRequest {
   startTime: string;
   endTime: string;
 }
+
+export interface ProjectResourceView {
+  resourceId: string;
+  resourceCode: string;
+  name: string;
+  repoUrl: string | null;
+  status: string;
+}
+
+export interface ResourceVersionView {
+  resourceVersionId: string;
+  resourceId: string;
+  versionNo: number;
+  checklist: string;
+  fileRefIds: string | null;
+  status: string;
+}
+
+export interface ResourceDeliveryView {
+  deliveryId: string;
+  resourceVersionId: string;
+  resourceName: string;
+  versionNo: number;
+  repoUrl: string | null;
+  checklist: string;
+  fileRefIds: string | null;
+  classId: string;
+  teacherId: string;
+  courseVersionId: string | null;
+  outlineItemId: string | null;
+  status: string;
+  deliveredAt: string | null;
+}
