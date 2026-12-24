@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 
 class GlobalExceptionHandlerTest {
 
@@ -17,5 +18,16 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().code()).isEqualTo("MISSING_REQUIRED_ITEMS");
         assertThat(response.getBody().missingItemCodes()).containsExactly("REQ_DOC", "BRANCH");
+    }
+
+    @Test
+    void missingRequiredRequestParameterReturns400() {
+        var response = handler.handleMissingParameter(
+                new MissingServletRequestParameterException("studentId", "String"));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(400);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo("VALIDATION_ERROR");
+        assertThat(response.getBody().message()).contains("studentId");
     }
 }
