@@ -5,6 +5,7 @@ import com.zxcampus.platform.dto.CurrentUserView;
 import com.zxcampus.platform.dto.LoginRequest;
 import com.zxcampus.platform.dto.SwitchRoleRequest;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
+import com.zxcampus.platform.service.PlatformAuditLogService;
 import com.zxcampus.platform.service.PlatformAuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -12,6 +13,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.DisabledException;
@@ -34,17 +37,22 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "platform-认证", description = "丁02 · G01/G02 登录、退出与当前身份")
 public class AuthController {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
+
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
     private final PlatformAuthService authService;
+    private final PlatformAuditLogService auditLogService;
 
     public AuthController(
             AuthenticationManager authenticationManager,
             SecurityContextRepository securityContextRepository,
-            PlatformAuthService authService) {
+            PlatformAuthService authService,
+            PlatformAuditLogService auditLogService) {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
         this.authService = authService;
+        this.auditLogService = auditLogService;
     }
 
     @PostMapping("/login")
@@ -53,13 +61,16 @@ public class AuthController {
             @Valid @RequestBody LoginRequest request,
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
+        String username = request.username().trim();
         Authentication authentication;
         try {
             authentication = authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(request.username().trim(), request.password()));
+                    new UsernamePasswordAuthenticationToken(username, request.password()));
         } catch (DisabledException ex) {
+            audit("LOGIN_FAILURE", null, username, "FAILED", "ACCOUNT_DISABLED");
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "账号已停用");
         } catch (AuthenticationException ex) {
+            audit("LOGIN_FAILURE", null, username, "FAILED", "BAD_CREDENTIALS");
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "账号或密码错误");
         }
 
@@ -71,12 +82,18 @@ public class AuthController {
         securityContextRepository.saveContext(context, httpRequest, httpResponse);
 
         PlatformUserPrincipal principal = (PlatformUserPrincipal) authentication.getPrincipal();
+        audit("LOGIN_SUCCESS", principal.getAccountId(), username, "SUCCESS",
+                "role=" + principal.getActiveRoleCode());
         return authService.toCurrentUserView(principal);
     }
 
     @PostMapping("/logout")
     @Operation(summary = "退出登录并使当前会话失效")
-    public ResponseEntity<Void> logout(HttpServletRequest httpRequest) {
+    public ResponseEntity<Void> logout(
+            @AuthenticationPrincipal PlatformUserPrincipal principal, HttpServletRequest httpRequest) {
+        if (principal != null) {
+            audit("LOGOUT", principal.getAccountId(), principal.getUsername(), "SUCCESS", "logout");
+        }
         HttpSession session = httpRequest.getSession(false);
         if (session != null) {
             session.invalidate();
@@ -111,6 +128,22 @@ public class AuthController {
         httpRequest.getSession(true);
         httpRequest.changeSessionId();
         securityContextRepository.saveContext(context, httpRequest, httpResponse);
+        audit("ROLE_SWITCH", principal.getAccountId(), principal.getUsername(), "SUCCESS", "role=" + roleCode);
         return authService.toCurrentUserView(switched);
+    }
+
+    private void audit(String action, Long accountId, String username, String result, String detail) {
+        try {
+            auditLogService.record(
+                    accountId,
+                    username,
+                    action,
+                    "ACCOUNT",
+                    accountId == null ? username : String.valueOf(accountId),
+                    result,
+                    detail);
+        } catch (RuntimeException ex) {
+            log.warn("audit log write failed: action={}, username={}", action, username, ex);
+        }
     }
 }

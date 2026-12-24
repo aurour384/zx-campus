@@ -8,8 +8,10 @@ import com.zxcampus.platform.dto.FileReferenceRequest;
 import com.zxcampus.platform.dto.FileReferenceView;
 import com.zxcampus.platform.entity.PlatformFileEntity;
 import com.zxcampus.platform.entity.PlatformFileReferenceEntity;
+import com.zxcampus.platform.entity.PlatformVideoEntity;
 import com.zxcampus.platform.mapper.PlatformFileMapper;
 import com.zxcampus.platform.mapper.PlatformFileReferenceMapper;
+import com.zxcampus.platform.mapper.PlatformVideoMapper;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
 import com.zxcampus.platform.support.PlatformFileStorage;
 import com.zxcampus.platform.support.PlatformIds;
@@ -18,33 +20,42 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-/** 丁05（D2）：上传、私有存储、授权下载与业务引用登记。引用保护/清理规则由 D3 继续补齐。 */
+/** 丁05（D2/D3）：上传、私有存储、授权下载、业务引用保护、受控清理与审计。 */
 @Service
 public class PlatformFileService {
 
     private static final Pattern PURPOSE = Pattern.compile("[A-Z][A-Z0-9_]{0,31}");
     private static final Set<String> STUDENT_CLASS_PURPOSES = Set.of("LESSON_MATERIAL", "COURSE_MATERIAL");
     private static final Set<String> STUDENT_UPLOAD_PURPOSES = Set.of("SUBMISSION");
+    private static final Logger log = LoggerFactory.getLogger(PlatformFileService.class);
 
     private final PlatformFileMapper fileMapper;
     private final PlatformFileReferenceMapper referenceMapper;
+    private final PlatformVideoMapper videoMapper;
     private final PlatformFileStorage storage;
     private final PlatformAccessService accessService;
+    private final PlatformAuditLogService auditLogService;
 
     public PlatformFileService(
             PlatformFileMapper fileMapper,
             PlatformFileReferenceMapper referenceMapper,
+            PlatformVideoMapper videoMapper,
             PlatformFileStorage storage,
-            PlatformAccessService accessService) {
+            PlatformAccessService accessService,
+            PlatformAuditLogService auditLogService) {
         this.fileMapper = fileMapper;
         this.referenceMapper = referenceMapper;
+        this.videoMapper = videoMapper;
         this.storage = storage;
         this.accessService = accessService;
+        this.auditLogService = auditLogService;
     }
 
     @Transactional
@@ -113,6 +124,8 @@ public class PlatformFileService {
             storage.deleteQuietly(stored.storageKey());
             throw ex;
         }
+        auditQuietly(principal, "FILE_UPLOAD", String.valueOf(entity.getId()), "SUCCESS",
+                "purpose=" + normalizedPurpose + ",classId=" + classId + ",size=" + entity.getSizeBytes());
         return entity;
     }
 
@@ -152,6 +165,10 @@ public class PlatformFileService {
         reference.setBoundBy(principal.getAccountId());
         reference.setBoundAt(PlatformTime.nowUtc());
         referenceMapper.insert(reference);
+        auditQuietly(principal, "FILE_REFERENCE_BOUND", String.valueOf(file.getId()), "SUCCESS",
+                "referenceId=" + reference.getId() + ",module=" + module
+                        + ",businessType=" + reference.getBusinessType()
+                        + ",businessId=" + reference.getBusinessId());
         return new FileReferenceView(
                 String.valueOf(reference.getId()),
                 String.valueOf(file.getId()),
@@ -163,10 +180,62 @@ public class PlatformFileService {
                 PlatformTime.toView(reference.getBoundAt()));
     }
 
+    @Transactional
+    public void revokeReference(PlatformUserPrincipal principal, String referenceIdText) {
+        Long referenceId = PlatformIds.parse(referenceIdText, "referenceId");
+        PlatformFileReferenceEntity reference = referenceMapper.selectById(referenceId);
+        if (reference == null) {
+            throw ApiException.notFound("FILE_REFERENCE_NOT_FOUND", "未找到该文件引用");
+        }
+        if (!accessService.isAdmin(principal)
+                && !principal.getAccountId().equals(reference.getBoundBy())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FILE_REFERENCE_ACCESS_DENIED", "无权移除该文件引用");
+        }
+        if (reference.getRevokedAt() == null) {
+            reference.setRevokedAt(PlatformTime.nowUtc());
+            referenceMapper.updateById(reference);
+            auditQuietly(principal, "FILE_REFERENCE_REVOKED", String.valueOf(reference.getFileId()), "SUCCESS",
+                    "referenceId=" + reference.getId() + ",module=" + reference.getModule()
+                            + ",businessId=" + reference.getBusinessId());
+        }
+    }
+
+    /** 引用保护下的受控清理：任一生效引用（业务引用或录屏）存在时拒绝清理。 */
+    @Transactional
+    public FileObjectView cleanup(PlatformUserPrincipal principal, String fileIdText) {
+        accessService.requireAdmin(principal);
+        Long fileId = PlatformIds.parse(fileIdText, "fileId");
+        PlatformFileEntity entity = fileMapper.selectById(fileId);
+        if (entity == null || "CLEANED".equals(entity.getStatus())) {
+            throw ApiException.notFound("FILE_NOT_FOUND", "未找到该文件");
+        }
+        Long activeReferences = referenceMapper.selectCount(Wrappers.lambdaQuery(PlatformFileReferenceEntity.class)
+                .eq(PlatformFileReferenceEntity::getFileId, fileId)
+                .isNull(PlatformFileReferenceEntity::getRevokedAt));
+        if (activeReferences != null && activeReferences > 0) {
+            auditQuietly(principal, "FILE_CLEANUP", String.valueOf(fileId), "DENIED",
+                    "activeReferences=" + activeReferences);
+            throw new ApiException(HttpStatus.CONFLICT, "FILE_REFERENCED", "文件仍被业务引用，不能清理");
+        }
+        Long videoReferences = videoMapper.selectCount(Wrappers.lambdaQuery(PlatformVideoEntity.class)
+                .eq(PlatformVideoEntity::getFileId, fileId));
+        if (videoReferences != null && videoReferences > 0) {
+            auditQuietly(principal, "FILE_CLEANUP", String.valueOf(fileId), "DENIED",
+                    "videoReferences=" + videoReferences);
+            throw new ApiException(HttpStatus.CONFLICT, "FILE_REFERENCED", "文件仍被录屏使用，不能清理");
+        }
+        entity.setStatus("CLEANED");
+        fileMapper.updateById(entity);
+        storage.deleteQuietly(entity.getStorageKey());
+        auditQuietly(principal, "FILE_CLEANUP", String.valueOf(fileId), "SUCCESS",
+                "fileName=" + entity.getFileName() + ",purpose=" + entity.getPurpose());
+        return toView(entity);
+    }
+
     public PlatformFileEntity requireFile(String fileIdText) {
         Long fileId = PlatformIds.parse(fileIdText, "fileId");
         PlatformFileEntity entity = fileMapper.selectById(fileId);
-        if (entity == null) {
+        if (entity == null || "CLEANED".equals(entity.getStatus())) {
             throw ApiException.notFound("FILE_NOT_FOUND", "未找到该文件");
         }
         return entity;
@@ -205,12 +274,14 @@ public class PlatformFileService {
     public List<PlatformFileEntity> accessibleFiles(PlatformUserPrincipal principal) {
         if (accessService.isAdmin(principal)) {
             return fileMapper.selectList(Wrappers.lambdaQuery(PlatformFileEntity.class)
+                    .ne(PlatformFileEntity::getStatus, "CLEANED")
                     .orderByDesc(PlatformFileEntity::getUploadedAt)
                     .orderByDesc(PlatformFileEntity::getId));
         }
         Long accountId = principal.getAccountId();
         PlatformClassScope scope = accessService.classScope(principal);
         LambdaQueryWrapper<PlatformFileEntity> query = Wrappers.lambdaQuery();
+        query.ne(PlatformFileEntity::getStatus, "CLEANED");
         if (accessService.isTeacher(principal)) {
             query.and(wrapper -> {
                 wrapper.eq(PlatformFileEntity::getUploadedBy, accountId);
@@ -230,6 +301,22 @@ public class PlatformFileService {
         }
         query.orderByDesc(PlatformFileEntity::getUploadedAt).orderByDesc(PlatformFileEntity::getId);
         return fileMapper.selectList(query);
+    }
+
+    private void auditQuietly(
+            PlatformUserPrincipal principal, String action, String targetId, String result, String detail) {
+        try {
+            auditLogService.record(
+                    principal == null ? null : principal.getAccountId(),
+                    principal == null ? null : principal.getUsername(),
+                    action,
+                    "FILE",
+                    targetId,
+                    result,
+                    detail);
+        } catch (RuntimeException ex) {
+            log.warn("audit log write failed: action={}, targetId={}", action, targetId, ex);
+        }
     }
 
     private static String normalizeFileName(String rawName) {
