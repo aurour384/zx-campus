@@ -137,3 +137,170 @@ export interface CreateAiInvocationPayload {
   resultTarget?: string;
   inputPayload?: string;
 }
+
+export type AiSkillStatus = 'DRAFT' | 'TEST_PASSED' | 'TEST_FAILED' | 'PUBLISHED' | 'DISABLED';
+
+export interface AiSkillVersion {
+  id: number;
+  version: string;
+  status: AiSkillStatus;
+  configText: string | null;
+  testOutput: string | null;
+  testFailureReason: string | null;
+  testedBy: string | null;
+  testedAt: string | null;
+  simulated: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiSkill {
+  id: number;
+  agentCode: string;
+  agentName: string;
+  skillCode: string;
+  name: string;
+  purpose: string;
+  allowedMaterials: string | null;
+  returnTarget: string | null;
+  publishedVersion: string | null;
+  latestVersion: string | null;
+  latestStatus: AiSkillStatus | null;
+  versions: AiSkillVersion[];
+}
+
+export interface CreateAiSkillPayload {
+  agentCode: string;
+  agentName: string;
+  skillCode: string;
+  name: string;
+  purpose: string;
+  allowedMaterials?: string;
+  returnTarget?: string;
+}
+
+export type AiWorkflowStatus = 'DRAFT' | 'VERIFIED' | 'VERIFY_FAILED' | 'PUBLISHED' | 'DISABLED';
+
+export interface AiWorkflowStep {
+  stepOrder: number;
+  skillCode: string;
+  skillVersion: string;
+  inputSource: string;
+  outputTarget: string;
+}
+
+export interface AiWorkflow {
+  id: number;
+  workflowCode: string;
+  name: string;
+  purpose: string;
+  scene: string | null;
+  status: AiWorkflowStatus;
+  verifiedBy: string | null;
+  verifiedAt: string | null;
+  verifyMessage: string | null;
+  publishedBy: string | null;
+  publishedAt: string | null;
+  disabledBy: string | null;
+  disabledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  steps: AiWorkflowStep[];
+}
+
+export interface AiWorkflowStepCheck {
+  stepOrder: number;
+  skillCode: string;
+  skillVersion: string;
+  inputSource: string;
+  outputTarget: string;
+  success: boolean;
+  output: string | null;
+  errorMessage: string | null;
+  simulated: boolean;
+}
+
+export interface AiWorkflowVerifyResult {
+  workflow: AiWorkflow;
+  checks: AiWorkflowStepCheck[];
+}
+
+export interface AiWorkflowStepRun {
+  stepOrder: number;
+  skillCode: string;
+  skillVersion: string;
+  outputTarget: string;
+  success: boolean;
+  output: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  simulated: boolean;
+}
+
+export interface AiWorkflowRunResult {
+  workflowId: number;
+  workflowCode: string;
+  success: boolean;
+  steps: AiWorkflowStepRun[];
+}
+
+export type TeachingIssueStatus = 'ASSIGNED' | 'EVIDENCE_SUBMITTED' | 'CLOSED';
+export type EvidenceOutcome = 'PENDING' | 'ACCEPTED' | 'NOT_ACCEPTED';
+
+export interface TeachingEvidence {
+  id: number;
+  evidenceType: string;
+  evidenceRef: string;
+  description: string | null;
+  submittedBy: string;
+  outcome: EvidenceOutcome;
+  submittedAt: string;
+  reviewedAt: string | null;
+}
+
+export interface TeachingIssue {
+  id: number;
+  scopeType: string;
+  scopeRef: string;
+  title: string;
+  description: string | null;
+  recordType: string;
+  recordRef: string;
+  teacherId: string;
+  requirement: string;
+  status: TeachingIssueStatus;
+  createdBy: string;
+  followUpReason: string | null;
+  closedBy: string | null;
+  closedAt: string | null;
+  closeType: string | null;
+  closeNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+  evidences: TeachingEvidence[];
+}
+
+export interface CreateTeachingIssuePayload {
+  scopeType: string;
+  scopeRef: string;
+  title: string;
+  description?: string;
+  recordType: string;
+  recordRef: string;
+  teacherId: string;
+  requirement: string;
+  operator: string;
+}
+
+export interface SubmitTeachingEvidencePayload {
+  evidenceType: string;
+  evidenceRef: string;
+  description?: string;
+  operator: string;
+}
+
+export interface ReviewTeachingIssuePayload {
+  operator: string;
+  decision: 'CLOSE' | 'CONTINUE_FOLLOW_UP' | 'CLOSE_NO_IMPROVEMENT';
+  note?: string;
+}
