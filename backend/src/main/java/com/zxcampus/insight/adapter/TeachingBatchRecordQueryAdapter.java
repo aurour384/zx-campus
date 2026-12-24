@@ -34,8 +34,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * 真实批次适配器：复用乙（teaching）公开服务读取批次、接收名单与提交记录，不直连教学域表。
- * 仅在 zx.insight.batch.source=teaching 时启用，结果 simulated=false、dataSource=TEACHING；
- * 默认（sample）仍由 {@link SampleBatchRecordAdapter} 提供样例数据。
+ * 默认启用（zx.insight.batch.source=teaching），结果 simulated=false、dataSource=TEACHING；
+ * 显式设置 zx.insight.batch.source=sample 时回退 {@link SampleBatchRecordAdapter} 样例数据。
  * 范围沿用乙当前负责教师（班主任）规则：教师只能看到本人负责班级的批次；管理员全量查看待乙/丁接口开放。
  * 审核结论（通过/退回、决定时间与意见）复用乙 D3 {@link AssignmentSubmissionService#detail} 的审核历史
  * （{@code versions[].reviews}），每个版本取未被改判覆盖的最新一轮；审核时间参与首次批改平均耗时统计。
