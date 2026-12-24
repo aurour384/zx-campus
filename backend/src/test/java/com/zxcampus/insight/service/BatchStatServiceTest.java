@@ -17,6 +17,7 @@ import com.zxcampus.insight.port.ReceiverRecord;
 import com.zxcampus.insight.port.ReviewRecord;
 import com.zxcampus.insight.port.ReviewRecord.ReviewResult;
 import com.zxcampus.insight.port.SubmissionRecord;
+import com.zxcampus.platform.security.PlatformUserPrincipal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -27,12 +28,14 @@ import org.springframework.http.HttpStatus;
 class BatchStatServiceTest {
 
     private static final ZoneOffset CST = ZoneOffset.ofHours(8);
+    private static final PlatformUserPrincipal VIEWER =
+            new PlatformUserPrincipal(2001L, "teacher", "", "张豪", "ACTIVE", List.of("TEACHER"));
 
     private final BatchStatService sampleService = new BatchStatService(new SampleBatchRecordAdapter());
 
     @Test
     void sampleBatchMatchesRequirementExample() {
-        BatchStatisticsView stats = sampleService.getStatistics(SampleBatchRecordAdapter.SAMPLE_BATCH_ID);
+        BatchStatisticsView stats = sampleService.getStatistics(VIEWER,SampleBatchRecordAdapter.SAMPLE_BATCH_ID);
 
         assertThat(stats.receivedCount()).isEqualTo(20);
         assertThat(stats.submissionCount()).isEqualTo(18);
@@ -57,7 +60,7 @@ class BatchStatServiceTest {
 
     @Test
     void zeroReceiversShowsNoDataInsteadOfZeroPercent() {
-        BatchStatisticsView stats = sampleService.getStatistics(SampleBatchRecordAdapter.EMPTY_BATCH_ID);
+        BatchStatisticsView stats = sampleService.getStatistics(VIEWER,SampleBatchRecordAdapter.EMPTY_BATCH_ID);
 
         assertThat(stats.receivedCount()).isZero();
         assertThat(stats.submissionCount()).isZero();
@@ -76,7 +79,7 @@ class BatchStatServiceTest {
                         reviewed(3, at(23, 14, 0), ReviewResult.PASSED, at(23, 15, 0), null))));
         BatchStatService service = new BatchStatService(port);
 
-        BatchStatisticsView stats = service.getStatistics("b1");
+        BatchStatisticsView stats = service.getStatistics(VIEWER, "b1");
 
         assertThat(stats.receivedCount()).isEqualTo(1);
         assertThat(stats.submittedCount()).isEqualTo(1);
@@ -101,7 +104,7 @@ class BatchStatServiceTest {
                 receiver("s3", "20260003", "丙同学", submitted(1, at(23, 9, 30)))));
         BatchStatService service = new BatchStatService(port);
 
-        BatchStatisticsView stats = service.getStatistics("b1");
+        BatchStatisticsView stats = service.getStatistics(VIEWER, "b1");
 
         assertThat(stats.firstReview().averageMinutes()).isEqualTo(120);
         assertThat(stats.firstReview().reviewedStudentCount()).isEqualTo(2);
@@ -111,7 +114,7 @@ class BatchStatServiceTest {
 
     @Test
     void unknownBatchReturnsNotFound() {
-        assertThatThrownBy(() -> sampleService.getStatistics("no-such-batch"))
+        assertThatThrownBy(() -> sampleService.getStatistics(VIEWER,"no-such-batch"))
                 .isInstanceOf(ApiException.class)
                 .satisfies(ex -> {
                     ApiException api = (ApiException) ex;
@@ -122,7 +125,7 @@ class BatchStatServiceTest {
 
     @Test
     void listStudentsFiltersByStatusWithoutChangingStatistics() {
-        StudentPageView pendingReview = sampleService.listStudents(
+        StudentPageView pendingReview = sampleService.listStudents(VIEWER,
                 SampleBatchRecordAdapter.SAMPLE_BATCH_ID, StudentStatus.PENDING_REVIEW, null, 1, 10);
 
         assertThat(pendingReview.total()).isEqualTo(3);
@@ -133,26 +136,26 @@ class BatchStatServiceTest {
         assertThat(pendingReview.items().get(0).submissionCount()).isEqualTo(2);
 
         // 筛选只改名单，统计仍按整批接收人计算
-        BatchStatisticsView stats = sampleService.getStatistics(SampleBatchRecordAdapter.SAMPLE_BATCH_ID);
+        BatchStatisticsView stats = sampleService.getStatistics(VIEWER,SampleBatchRecordAdapter.SAMPLE_BATCH_ID);
         assertThat(stats.receivedCount()).isEqualTo(20);
         assertThat(stats.submitRate().percent()).isEqualTo(80.0);
     }
 
     @Test
     void listStudentsSupportsKeywordSearchAndPagination() {
-        StudentPageView byName = sampleService.listStudents(
+        StudentPageView byName = sampleService.listStudents(VIEWER,
                 SampleBatchRecordAdapter.SAMPLE_BATCH_ID, null, "陈思宁", 1, 10);
         assertThat(byName.total()).isEqualTo(1);
         assertThat(byName.items().get(0).studentNo()).isEqualTo("S3101");
         assertThat(byName.items().get(0).status()).isEqualTo(StudentStatus.PASSED);
 
-        StudentPageView byNo = sampleService.listStudents(
+        StudentPageView byNo = sampleService.listStudents(VIEWER,
                 SampleBatchRecordAdapter.SAMPLE_BATCH_ID, null, " S3120 ", 1, 10);
         assertThat(byNo.total()).isEqualTo(1);
         assertThat(byNo.items().get(0).studentName()).isEqualTo("严若溪");
         assertThat(byNo.items().get(0).status()).isEqualTo(StudentStatus.PENDING_SUBMIT);
 
-        StudentPageView page2 = sampleService.listStudents(
+        StudentPageView page2 = sampleService.listStudents(VIEWER,
                 SampleBatchRecordAdapter.SAMPLE_BATCH_ID, StudentStatus.PASSED, null, 2, 5);
         assertThat(page2.total()).isEqualTo(12);
         assertThat(page2.items()).hasSize(5);
@@ -161,11 +164,11 @@ class BatchStatServiceTest {
 
     @Test
     void listStudentsRejectsInvalidPaging() {
-        assertThatThrownBy(() -> sampleService.listStudents(
+        assertThatThrownBy(() -> sampleService.listStudents(VIEWER,
                 SampleBatchRecordAdapter.SAMPLE_BATCH_ID, null, null, 0, 10))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("page");
-        assertThatThrownBy(() -> sampleService.listStudents(
+        assertThatThrownBy(() -> sampleService.listStudents(VIEWER,
                 SampleBatchRecordAdapter.SAMPLE_BATCH_ID, null, null, 1, 101))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("pageSize");
@@ -173,7 +176,7 @@ class BatchStatServiceTest {
 
     @Test
     void studentDetailListsVersionsInOrderWithReview() {
-        StudentDetailView detail = sampleService.getStudentDetail(SampleBatchRecordAdapter.SAMPLE_BATCH_ID, "3101");
+        StudentDetailView detail = sampleService.getStudentDetail(VIEWER,SampleBatchRecordAdapter.SAMPLE_BATCH_ID, "3101");
 
         assertThat(detail.studentName()).isEqualTo("陈思宁");
         assertThat(detail.status()).isEqualTo(StudentStatus.PASSED);
@@ -185,7 +188,7 @@ class BatchStatServiceTest {
         assertThat(detail.versions().get(1).versionNo()).isEqualTo(2);
         assertThat(detail.versions().get(1).review().result()).isEqualTo("PASSED");
 
-        StudentDetailView resubmitted = sampleService.getStudentDetail(
+        StudentDetailView resubmitted = sampleService.getStudentDetail(VIEWER,
                 SampleBatchRecordAdapter.SAMPLE_BATCH_ID, "3113");
         assertThat(resubmitted.status()).isEqualTo(StudentStatus.PENDING_REVIEW);
         assertThat(resubmitted.versions().get(1).review()).isNull();
@@ -193,7 +196,7 @@ class BatchStatServiceTest {
 
     @Test
     void studentDetailRejectsNonReceiver() {
-        assertThatThrownBy(() -> sampleService.getStudentDetail(
+        assertThatThrownBy(() -> sampleService.getStudentDetail(VIEWER,
                 SampleBatchRecordAdapter.SAMPLE_BATCH_ID, "3199"))
                 .isInstanceOf(ApiException.class)
                 .satisfies(ex -> {
