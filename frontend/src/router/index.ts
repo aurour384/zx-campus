@@ -42,7 +42,7 @@ const router = createRouter({
         {
           path: 'platform/accounts',
           name: 'platform-accounts',
-          component: () => import('@/modules/platform/views/PlatformPlaceholderView.vue'),
+          component: () => import('@/modules/platform/views/AccountRoleView.vue'),
           meta: { title: '账号管理' },
         },
         {
@@ -50,6 +50,18 @@ const router = createRouter({
           name: 'platform-dictionaries',
           component: () => import('@/modules/platform/views/PlatformPlaceholderView.vue'),
           meta: { title: '字典与参数' },
+        },
+        {
+          path: 'platform/files',
+          name: 'platform-files',
+          component: () => import('@/modules/platform/views/FilesView.vue'),
+          meta: { title: '文件管理' },
+        },
+        {
+          path: 'platform/videos',
+          name: 'platform-videos',
+          component: () => import('@/modules/platform/views/VideosView.vue'),
+          meta: { title: '课堂录屏' },
         },
         {
           path: 'insight/batch-stats',

@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { fetchCurrentUser, login as loginRequest, logout as logoutRequest } from '../api/auth';
+import { fetchCurrentUser, login as loginRequest, logout as logoutRequest, switchRole as switchRoleRequest } from '../api/auth';
 import type { CurrentUser, LoginPayload } from '../types';
 
 export const useAuthStore = defineStore('platform-auth', () => {
@@ -36,10 +36,17 @@ export const useAuthStore = defineStore('platform-auth', () => {
     }
   }
 
+  async function switchRole(roleCode: string): Promise<CurrentUser> {
+    const current = await switchRoleRequest(roleCode);
+    user.value = current;
+    loaded.value = true;
+    return current;
+  }
+
   function reset(): void {
     user.value = null;
     loaded.value = false;
   }
 
-  return { user, loaded, loadCurrentUser, login, logout, reset };
+  return { user, loaded, loadCurrentUser, login, logout, switchRole, reset };
 });

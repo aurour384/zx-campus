@@ -6,6 +6,7 @@ const authApi = vi.hoisted(() => ({
   fetchCurrentUser: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
+  switchRole: vi.fn(),
 }));
 
 vi.mock('../api/auth', () => authApi);
@@ -17,6 +18,7 @@ const admin: CurrentUser = {
   username: 'admin',
   displayName: '平台管理员',
   roles: ['ADMIN'],
+  activeRole: 'ADMIN',
   menus: [
     {
       id: '1',
@@ -65,6 +67,24 @@ describe('platform auth store', () => {
     expect(authApi.login).toHaveBeenCalledWith({ username: 'admin', password: 'Zx@12345' });
     expect(store.user).toEqual(admin);
     expect(store.loaded).toBe(true);
+  });
+
+  it('replaces the active role and menus after switching role', async () => {
+    const switched: CurrentUser = {
+      ...admin,
+      roles: ['ADMIN', 'TEACHER'],
+      activeRole: 'TEACHER',
+      menus: [],
+    };
+    authApi.switchRole.mockResolvedValue(switched);
+    const store = useAuthStore();
+    store.user = admin;
+
+    await store.switchRole('TEACHER');
+
+    expect(authApi.switchRole).toHaveBeenCalledWith('TEACHER');
+    expect(store.user?.activeRole).toBe('TEACHER');
+    expect(store.user?.menus).toEqual([]);
   });
 
   it('clears local identity even when logout request fails', async () => {
