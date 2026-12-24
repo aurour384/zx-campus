@@ -89,7 +89,7 @@ export interface StudentDetail {
 export type AiInvocationStatus = 'PENDING' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'MANUAL_HANDLED';
 
 export interface AiInvocation {
-  id: number;
+  id: string;
   bizType: string;
   bizId: string;
   capabilityCode: string;
@@ -101,7 +101,7 @@ export interface AiInvocation {
   simulated: boolean;
   errorCode: string | null;
   errorMessage: string | null;
-  adoptedAttemptId: number | null;
+  adoptedAttemptId: string | null;
   adoptedOutput: string | null;
   confirmedBy: string | null;
   confirmedAt: string | null;
@@ -110,7 +110,7 @@ export interface AiInvocation {
 }
 
 export interface AiAttempt {
-  id: number;
+  id: string;
   attemptNo: number;
   status: 'SUCCEEDED' | 'FAILED';
   simulated: boolean;

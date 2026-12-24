@@ -114,7 +114,7 @@ function resetFilters(): void {
   void loadList();
 }
 
-async function loadDetail(id: number): Promise<void> {
+async function loadDetail(id: string): Promise<void> {
   detailLoading.value = true;
   detailError.value = '';
   try {

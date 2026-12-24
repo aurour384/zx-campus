@@ -24,7 +24,7 @@ export async function fetchAiInvocations(query: AiInvocationQuery): Promise<AiIn
   return data;
 }
 
-export async function fetchAiInvocationDetail(id: number): Promise<AiInvocationDetail> {
+export async function fetchAiInvocationDetail(id: string): Promise<AiInvocationDetail> {
   const { data } = await http.get<AiInvocationDetail>(`/insight/ai-invocations/${id}`);
   return data;
 }
@@ -34,13 +34,13 @@ export async function createAiInvocation(payload: CreateAiInvocationPayload): Pr
   return data;
 }
 
-export async function retryAiInvocation(id: number): Promise<AiInvocationDetail> {
+export async function retryAiInvocation(id: string): Promise<AiInvocationDetail> {
   const { data } = await http.post<AiInvocationDetail>(`/insight/ai-invocations/${id}/retry`);
   return data;
 }
 
 export async function confirmAiInvocation(
-  id: number,
+  id: string,
   payload: { operator: string; output?: string },
 ): Promise<AiInvocationDetail> {
   const { data } = await http.post<AiInvocationDetail>(`/insight/ai-invocations/${id}/confirm`, payload);
@@ -48,7 +48,7 @@ export async function confirmAiInvocation(
 }
 
 export async function recordLateResult(
-  id: number,
+  id: string,
   payload: { output: string; simulated: boolean },
 ): Promise<AiInvocationDetail> {
   const { data } = await http.post<AiInvocationDetail>(`/insight/ai-invocations/${id}/late-result`, payload);

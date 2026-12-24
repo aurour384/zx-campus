@@ -20,6 +20,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -96,7 +98,7 @@ public class AiInvocationService {
         String output = requireText(request.output(), "output");
         List<AiInvocationAttempt> attempts = repository.findAttempts(id);
         LocalDateTime now = now();
-        repository.saveAttempt(new AiInvocationAttempt(
+        saveAttemptOrConflict(new AiInvocationAttempt(
                 null, id, nextAttemptNo(attempts), AiAttemptStatus.SUCCEEDED,
                 Boolean.TRUE.equals(request.simulated()), output, null, null, true, now, now, now));
         return detail(id);
@@ -132,7 +134,7 @@ public class AiInvocationService {
                         result.errorCode() == null ? "UNKNOWN_ERROR" : result.errorCode(),
                         result.errorMessage() == null ? "能力调用失败" : result.errorMessage(),
                         false, startedAt, finishedAt, finishedAt);
-        repository.saveAttempt(attempt);
+        saveAttemptOrConflict(attempt);
         AiInvocation updated = result.success()
                 ? processing.withAttemptResult(AiInvocationStatus.SUCCEEDED, null, null, result.simulated(), finishedAt)
                 : processing.withAttemptResult(AiInvocationStatus.FAILED,
@@ -159,6 +161,14 @@ public class AiInvocationService {
     private AiInvocation requireInvocation(long id) {
         return repository.findById(id)
                 .orElseThrow(() -> ApiException.notFound("AI_INVOCATION_NOT_FOUND", "AI 调用记录不存在"));
+    }
+
+    private AiInvocationAttempt saveAttemptOrConflict(AiInvocationAttempt attempt) {
+        try {
+            return repository.saveAttempt(attempt);
+        } catch (DuplicateKeyException ex) {
+            throw new ApiException(HttpStatus.CONFLICT, "AI_ATTEMPT_CONFLICT", "该调用正在被并发处理，请稍后重试");
+        }
     }
 
     private LocalDateTime now() {

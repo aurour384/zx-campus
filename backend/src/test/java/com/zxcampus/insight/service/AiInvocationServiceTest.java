@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 
 class AiInvocationServiceTest {
@@ -68,7 +69,7 @@ class AiInvocationServiceTest {
         assertThat(failed.invocation().status()).isEqualTo("FAILED");
         assertThat(failed.invocation().errorCode()).isEqualTo("TIMEOUT");
         assertThat(failed.invocation().errorMessage()).isEqualTo("模拟：模型响应超时");
-        long id = failed.invocation().id();
+        long id = Long.parseLong(failed.invocation().id());
 
         AiInvocationDetailView retried = service.retry(id);
 
@@ -87,7 +88,7 @@ class AiInvocationServiceTest {
     @Test
     void retryIsRejectedUnlessLastAttemptFailed() {
         capabilityPort.enqueue(AiCapabilityResult.succeeded(true, "模拟结果"));
-        long id = service.create(request("LESSON_PLAN", "plan-03", "v1.0")).invocation().id();
+        long id = Long.parseLong(service.create(request("LESSON_PLAN", "plan-03", "v1.0")).invocation().id());
 
         assertThatThrownBy(() -> service.retry(id))
                 .isInstanceOf(ApiException.class)
@@ -102,7 +103,7 @@ class AiInvocationServiceTest {
     @Test
     void confirmAdoptsLatestSuccessAndLateResultIsKeptWithoutOverwriting() {
         capabilityPort.enqueue(AiCapabilityResult.succeeded(true, "模拟结果：初稿建议"));
-        long id = service.create(request("LESSON_PLAN", "plan-04", "v1.0")).invocation().id();
+        long id = Long.parseLong(service.create(request("LESSON_PLAN", "plan-04", "v1.0")).invocation().id());
 
         AiInvocationDetailView confirmed = service.confirm(id, new ConfirmAiInvocationRequest("operator-01", null));
         assertThat(confirmed.invocation().status()).isEqualTo("MANUAL_HANDLED");
@@ -125,7 +126,7 @@ class AiInvocationServiceTest {
     @Test
     void confirmWithManualOutputAllowsManualContinueWhenFailed() {
         capabilityPort.enqueue(AiCapabilityResult.failed(true, "TIMEOUT", "模拟：模型响应超时"));
-        long id = service.create(request("LESSON_PLAN", "plan-05", "v1.0")).invocation().id();
+        long id = Long.parseLong(service.create(request("LESSON_PLAN", "plan-05", "v1.0")).invocation().id());
 
         AiInvocationDetailView confirmed = service.confirm(id, new ConfirmAiInvocationRequest("operator-01", "人工填写结论"));
 
@@ -143,7 +144,7 @@ class AiInvocationServiceTest {
     @Test
     void lateResultIsRejectedBeforeManualConfirm() {
         capabilityPort.enqueue(AiCapabilityResult.succeeded(true, "模拟结果"));
-        long id = service.create(request("LESSON_PLAN", "plan-06", "v1.0")).invocation().id();
+        long id = Long.parseLong(service.create(request("LESSON_PLAN", "plan-06", "v1.0")).invocation().id());
 
         assertThatThrownBy(() -> service.recordLateResult(id, new LateResultRequest("迟到结果", true)))
                 .isInstanceOf(ApiException.class)
@@ -154,7 +155,7 @@ class AiInvocationServiceTest {
     @Test
     void confirmingTwiceIsRejected() {
         capabilityPort.enqueue(AiCapabilityResult.succeeded(true, "模拟结果"));
-        long id = service.create(request("LESSON_PLAN", "plan-07", "v1.0")).invocation().id();
+        long id = Long.parseLong(service.create(request("LESSON_PLAN", "plan-07", "v1.0")).invocation().id());
         service.confirm(id, new ConfirmAiInvocationRequest("operator-01", null));
 
         assertThatThrownBy(() -> service.confirm(id, new ConfirmAiInvocationRequest("operator-01", null)))
@@ -194,6 +195,20 @@ class AiInvocationServiceTest {
                     ApiException api = (ApiException) ex;
                     assertThat(api.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
                     assertThat(api.getCode()).isEqualTo("AI_INVOCATION_NOT_FOUND");
+                });
+    }
+
+    @Test
+    void concurrentAttemptNumberConflictIsReportedAsConflict() {
+        capabilityPort.enqueue(AiCapabilityResult.succeeded(true, "模拟结果"));
+        repository.failNextAttemptSaveWithConflict();
+
+        assertThatThrownBy(() -> service.create(request("LESSON_PLAN", "plan-12", "v1.0")))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    ApiException api = (ApiException) ex;
+                    assertThat(api.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(api.getCode()).isEqualTo("AI_ATTEMPT_CONFLICT");
                 });
     }
 
@@ -254,6 +269,11 @@ class AiInvocationServiceTest {
         private final List<AiInvocationAttempt> attempts = new ArrayList<>();
         private long invocationSeq = 0;
         private long attemptSeq = 0;
+        private boolean attemptConflictPending = false;
+
+        void failNextAttemptSaveWithConflict() {
+            this.attemptConflictPending = true;
+        }
 
         @Override
         public AiInvocation save(AiInvocation invocation) {
@@ -285,6 +305,10 @@ class AiInvocationServiceTest {
 
         @Override
         public AiInvocationAttempt saveAttempt(AiInvocationAttempt attempt) {
+            if (attemptConflictPending) {
+                attemptConflictPending = false;
+                throw new DuplicateKeyException("uk_ai_attempt_invocation_no");
+            }
             AiInvocationAttempt saved = new AiInvocationAttempt(
                     ++attemptSeq, attempt.invocationId(), attempt.attemptNo(), attempt.status(),
                     attempt.simulated(), attempt.output(), attempt.errorCode(), attempt.errorMessage(),

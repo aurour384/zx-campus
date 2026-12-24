@@ -15,7 +15,7 @@ vi.mock('../api/aiInvocations', () => ({
 }));
 
 const failedInvocation: AiInvocation = {
-  id: 2,
+  id: '2',
   bizType: 'LESSON_PLAN',
   bizId: 'plan-02',
   capabilityCode: 'LESSON_PLAN_REVIEW',
@@ -39,7 +39,7 @@ const failedDetail: AiInvocationDetail = {
   invocation: failedInvocation,
   attempts: [
     {
-      id: 1,
+      id: '1',
       attemptNo: 1,
       status: 'FAILED',
       simulated: true,
@@ -58,7 +58,7 @@ const retriedDetail: AiInvocationDetail = {
   attempts: [
     ...failedDetail.attempts,
     {
-      id: 2,
+      id: '2',
       attemptNo: 2,
       status: 'SUCCEEDED',
       simulated: true,
@@ -76,7 +76,7 @@ const confirmedDetail: AiInvocationDetail = {
   invocation: {
     ...retriedDetail.invocation,
     status: 'MANUAL_HANDLED',
-    adoptedAttemptId: 2,
+    adoptedAttemptId: '2',
     adoptedOutput: '模拟结果：能力 LESSON_PLAN_REVIEW@v1.0-fail 已处理',
     confirmedBy: 'operator-01',
     confirmedAt: '2026-12-23T14:41:00',
@@ -89,7 +89,7 @@ const lateDetail: AiInvocationDetail = {
   attempts: [
     ...confirmedDetail.attempts,
     {
-      id: 3,
+      id: '3',
       attemptNo: 3,
       status: 'SUCCEEDED',
       simulated: true,
@@ -170,7 +170,7 @@ describe('AiInvocationsView', () => {
 
     await wrapper.findAll('button').find((btn) => btn.text() === '详情')!.trigger('click');
     await flushPromises();
-    expect(api.fetchAiInvocationDetail).toHaveBeenCalledWith(2);
+    expect(api.fetchAiInvocationDetail).toHaveBeenCalledWith('2');
     expect(document.body.textContent).toContain('各次尝试');
 
     const retryButton = Array.from(document.body.querySelectorAll('button'))
@@ -179,7 +179,7 @@ describe('AiInvocationsView', () => {
     retryButton!.click();
     await flushPromises();
 
-    expect(api.retryAiInvocation).toHaveBeenCalledWith(2);
+    expect(api.retryAiInvocation).toHaveBeenCalledWith('2');
     expect(document.body.textContent).toContain('模拟结果：能力 LESSON_PLAN_REVIEW@v1.0-fail 已处理');
     wrapper.unmount();
   });
@@ -197,7 +197,7 @@ describe('AiInvocationsView', () => {
     expect(confirmButton).toBeTruthy();
     confirmButton!.click();
     await flushPromises();
-    expect(api.confirmAiInvocation).toHaveBeenCalledWith(2, { operator: 'operator-01', output: undefined });
+    expect(api.confirmAiInvocation).toHaveBeenCalledWith('2', { operator: 'operator-01', output: undefined });
 
     vi.mocked(api.fetchAiInvocationDetail).mockResolvedValue(confirmedDetail);
     wrapper.unmount();

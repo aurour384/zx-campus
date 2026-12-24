@@ -4,7 +4,7 @@ import com.zxcampus.insight.port.AiInvocationAttempt;
 import java.time.LocalDateTime;
 
 public record AiAttemptView(
-        Long id,
+        String id,
         int attemptNo,
         String status,
         boolean simulated,
@@ -17,7 +17,7 @@ public record AiAttemptView(
 
     public static AiAttemptView from(AiInvocationAttempt attempt) {
         return new AiAttemptView(
-                attempt.id(),
+                attempt.id() == null ? null : String.valueOf(attempt.id()),
                 attempt.attemptNo(),
                 attempt.status().name(),
                 attempt.simulated(),
