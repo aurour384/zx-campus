@@ -223,7 +223,7 @@ class BatchStatServiceTest {
             @Override
             public List<BatchSummary> listBatches() {
                 return List.of(new BatchSummary(batch.batchId(), batch.batchName(), batch.className(),
-                        batch.courseName(), batch.deadline(), false));
+                        batch.courseName(), batch.deadline(), batch.receivers().size(), false));
             }
 
             @Override

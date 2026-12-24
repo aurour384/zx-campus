@@ -47,6 +47,7 @@ public class SampleBatchRecordAdapter implements BatchRecordQueryPort {
                         batch.className(),
                         batch.courseName(),
                         batch.deadline(),
+                        batch.receivers().size(),
                         batch.simulated()))
                 .toList();
     }

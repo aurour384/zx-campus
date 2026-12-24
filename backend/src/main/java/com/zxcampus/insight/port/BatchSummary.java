@@ -8,6 +8,7 @@ public record BatchSummary(
         String className,
         String courseName,
         OffsetDateTime deadline,
+        int receiverCount,
         boolean simulated
 ) {
 }

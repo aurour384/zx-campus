@@ -166,16 +166,15 @@ public class BatchStatService {
     }
 
     private BatchSummaryView toSummary(BatchSummary summary) {
-        BatchRecord batch = requireBatch(summary.batchId());
         return new BatchSummaryView(
-                batch.batchId(),
-                batch.batchName(),
-                batch.className(),
-                batch.courseName(),
-                batch.deadline(),
-                batch.receivers().size(),
-                batch.simulated(),
-                dataSource(batch.simulated())
+                summary.batchId(),
+                summary.batchName(),
+                summary.className(),
+                summary.courseName(),
+                summary.deadline(),
+                summary.receiverCount(),
+                summary.simulated(),
+                dataSource(summary.simulated())
         );
     }
 
