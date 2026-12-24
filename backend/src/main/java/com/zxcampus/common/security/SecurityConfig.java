@@ -3,10 +3,12 @@ package com.zxcampus.common.security;
 import tools.jackson.databind.ObjectMapper;
 import com.zxcampus.common.api.ApiError;
 import com.zxcampus.common.api.TraceIdFilter;
+import com.zxcampus.platform.security.PlatformSessionRefreshFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -20,6 +22,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
@@ -41,7 +44,11 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http, SecurityContextRepository securityContextRepository) throws Exception {
+            HttpSecurity http,
+            SecurityContextRepository securityContextRepository,
+            ObjectProvider<PlatformSessionRefreshFilter> refreshFilterProvider) throws Exception {
+        refreshFilterProvider.ifAvailable(filter ->
+                http.addFilterAfter(filter, SecurityContextHolderFilter.class));
         return http
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())

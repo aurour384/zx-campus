@@ -1,10 +1,12 @@
 package com.zxcampus.platform.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.zxcampus.common.api.ApiException;
 import com.zxcampus.platform.dto.FileObjectView;
 import com.zxcampus.platform.entity.PlatformFileEntity;
 import com.zxcampus.platform.mapper.PlatformFileMapper;
@@ -66,6 +68,22 @@ class PlatformFileServiceTest {
         verify(fileMapper).insert(captor.capture());
         assertThat(Files.exists(storage.resolve(captor.getValue().getStorageKey()))).isTrue();
         assertThat(captor.getValue().getFileName()).isEqualTo("lesson.txt");
+    }
+
+    @Test
+    void studentCanOnlyUploadSubmissionPurpose() {
+        PlatformUserPrincipal student = principal(3001L, List.of("STUDENT"), "STUDENT");
+        when(accessService.isStudent(student)).thenReturn(true);
+        PlatformFileService service = new PlatformFileService(
+                fileMapper, referenceMapper, new PlatformFileStorage(tempDir.toString()), accessService);
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "lesson.txt", "text/plain", "lesson-content".getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> service.upload(student, file, "LESSON_MATERIAL", "1001", null))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(403);
+                    assertThat(ex.getCode()).isEqualTo("PURPOSE_NOT_ALLOWED_FOR_STUDENT");
+                });
     }
 
     @Test

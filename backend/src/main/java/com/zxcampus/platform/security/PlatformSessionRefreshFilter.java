@@ -18,6 +18,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
@@ -29,10 +30,15 @@ public class PlatformSessionRefreshFilter extends OncePerRequestFilter {
 
     private final PlatformAccountMapper accountMapper;
     private final ObjectMapper objectMapper;
+    private final SecurityContextRepository securityContextRepository;
 
-    public PlatformSessionRefreshFilter(PlatformAccountMapper accountMapper, ObjectMapper objectMapper) {
+    public PlatformSessionRefreshFilter(
+            PlatformAccountMapper accountMapper,
+            ObjectMapper objectMapper,
+            SecurityContextRepository securityContextRepository) {
         this.accountMapper = accountMapper;
         this.objectMapper = objectMapper;
+        this.securityContextRepository = securityContextRepository;
     }
 
     @Override
@@ -71,6 +77,8 @@ public class PlatformSessionRefreshFilter extends OncePerRequestFilter {
             SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(replaced);
             SecurityContextHolder.setContext(context);
+            // 回写刷新后的权限，避免安全过滤链后续继续使用 session 中的旧角色。
+            securityContextRepository.saveContext(context, request, response);
         }
         chain.doFilter(request, response);
     }

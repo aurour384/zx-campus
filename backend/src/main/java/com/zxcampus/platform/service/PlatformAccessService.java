@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * 平台侧操作权与班级范围计算。一次操作只按当前活动角色计算，不能拼接其他角色；
- * 教师范围暂按班主任判定（甲04 分工表接入后改为读取分工）。
+ * 教师范围取班主任或甲04 已生效教学分工，学生取当前班级，管理员为全部班级。
  */
 @Service
 public class PlatformAccessService {
@@ -84,6 +84,12 @@ public class PlatformAccessService {
     public void requireClassExists(Long classId) {
         if (classId == null || scopeMapper.countActiveClass(classId) == 0) {
             throw new ApiException(HttpStatus.NOT_FOUND, "CLASS_NOT_FOUND", "未找到该班级");
+        }
+    }
+
+    public void requireSessionForClass(Long sessionId, Long classId) {
+        if (sessionId == null || classId == null || scopeMapper.countSessionForClass(sessionId, classId) == 0) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "该场次不存在或不属于所选班级");
         }
     }
 

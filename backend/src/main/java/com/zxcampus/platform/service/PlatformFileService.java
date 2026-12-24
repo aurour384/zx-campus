@@ -29,6 +29,7 @@ public class PlatformFileService {
 
     private static final Pattern PURPOSE = Pattern.compile("[A-Z][A-Z0-9_]{0,31}");
     private static final Set<String> STUDENT_CLASS_PURPOSES = Set.of("LESSON_MATERIAL", "COURSE_MATERIAL");
+    private static final Set<String> STUDENT_UPLOAD_PURPOSES = Set.of("SUBMISSION");
 
     private final PlatformFileMapper fileMapper;
     private final PlatformFileReferenceMapper referenceMapper;
@@ -70,6 +71,12 @@ public class PlatformFileService {
         String normalizedPurpose = purpose == null ? "" : purpose.trim().toUpperCase();
         if (!PURPOSE.matcher(normalizedPurpose).matches()) {
             throw ApiException.badRequest("VALIDATION_ERROR", "purpose 必须为大写下划线枚举");
+        }
+        if (accessService.isStudent(principal) && !STUDENT_UPLOAD_PURPOSES.contains(normalizedPurpose)) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "PURPOSE_NOT_ALLOWED_FOR_STUDENT",
+                    "学生仅可上传交付/提交类文件");
         }
         int normalizedVersion = versionNo == null ? 1 : versionNo;
         if (normalizedVersion < 1) {

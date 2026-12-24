@@ -70,6 +70,7 @@ class PlatformVideoServiceTest {
         assertThat(view.evaluationStatus()).isEqualTo("NONE");
         verify(accessService).requireClassExists(1001L);
         verify(accessService).requireClassAccess(teacher, 1001L);
+        verify(accessService).requireSessionForClass(5001L, 1001L);
     }
 
     @Test

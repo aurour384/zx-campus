@@ -73,6 +73,17 @@ class PlatformAccessServiceTest {
     }
 
     @Test
+    void missingOrForeignSessionIsRejected() {
+        when(scopeMapper.countSessionForClass(5001L, 1001L)).thenReturn(0);
+
+        assertThatThrownBy(() -> accessService.requireSessionForClass(5001L, 1001L))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(404);
+                    assertThat(ex.getCode()).isEqualTo("SESSION_NOT_FOUND");
+                });
+    }
+
+    @Test
     void nonAdminCannotCallAdminOnlyOperations() {
         PlatformUserPrincipal principal = principal(List.of("TEACHER"), "TEACHER");
 

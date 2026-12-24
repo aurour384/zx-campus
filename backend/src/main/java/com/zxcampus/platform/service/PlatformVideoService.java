@@ -51,6 +51,7 @@ public class PlatformVideoService {
         if (!accessService.isAdmin(principal)) {
             accessService.requireClassAccess(principal, classId);
         }
+        accessService.requireSessionForClass(sessionId, classId);
         String contentType = videoContentType(file);
         PlatformFileEntity stored = fileService.storeMedia(
                 principal, file, "VIDEO", String.valueOf(classId), 1, contentType);

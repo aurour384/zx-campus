@@ -24,6 +24,7 @@ public interface PlatformScopeMapper {
                 FROM academic_class c
                 JOIN academic_teacher t ON t.id = c.head_teacher_id
                 WHERE t.account_id = #{accountId}
+                  AND t.status = 'ACTIVE'
                   AND c.status = 'ACTIVE'
                 UNION
                 SELECT c.id AS class_id
@@ -32,13 +33,31 @@ public interface PlatformScopeMapper {
                 JOIN academic_class c ON c.id = tp.class_id
                 JOIN academic_teacher t ON t.id = a.teacher_id
                 WHERE t.account_id = #{accountId}
+                  AND t.status = 'ACTIVE'
                   AND a.status = 'ACTIVE'
+                  AND tp.status = 'ACTIVE'
                   AND c.status = 'ACTIVE'
             ) scoped
             ORDER BY class_id
             """)
     List<Long> findTeacherClassIds(@Param("accountId") String accountId);
 
-    @Select("SELECT class_id FROM academic_student WHERE account_id = #{accountId}")
+    @Select("""
+            SELECT s.class_id
+            FROM academic_student s
+            JOIN academic_class c ON c.id = s.class_id
+            WHERE s.account_id = #{accountId}
+              AND s.status = 'ACTIVE'
+              AND c.status = 'ACTIVE'
+            """)
     Long findStudentClassId(@Param("accountId") String accountId);
+
+    @Select("""
+            SELECT COUNT(*)
+            FROM academic_session
+            WHERE id = #{sessionId}
+              AND class_id = #{classId}
+              AND status <> 'CANCELLED'
+            """)
+    int countSessionForClass(@Param("sessionId") Long sessionId, @Param("classId") Long classId);
 }
