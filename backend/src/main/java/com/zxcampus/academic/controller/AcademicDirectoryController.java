@@ -10,10 +10,13 @@ import com.zxcampus.academic.dto.StudentView;
 import com.zxcampus.academic.dto.TeacherRequest;
 import com.zxcampus.academic.dto.TeacherView;
 import com.zxcampus.academic.service.AcademicDirectoryService;
+import com.zxcampus.academic.service.AcademicScopeService;
+import com.zxcampus.platform.security.PlatformUserPrincipal;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,9 +30,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AcademicDirectoryController {
 
     private final AcademicDirectoryService service;
+    private final AcademicScopeService scopeService;
 
-    public AcademicDirectoryController(AcademicDirectoryService service) {
+    public AcademicDirectoryController(AcademicDirectoryService service, AcademicScopeService scopeService) {
         this.service = service;
+        this.scopeService = scopeService;
     }
 
     @GetMapping("/teachers")
@@ -49,8 +54,8 @@ public class AcademicDirectoryController {
     }
 
     @GetMapping("/classes")
-    public List<ClassView> listClasses() {
-        return service.listClasses();
+    public List<ClassView> listClasses(@AuthenticationPrincipal PlatformUserPrincipal principal) {
+        return scopeService.listVisibleClasses(principal);
     }
 
     @PostMapping("/classes")
@@ -59,8 +64,9 @@ public class AcademicDirectoryController {
     }
 
     @GetMapping("/classes/{classId}/roster")
-    public RosterView getRoster(@PathVariable String classId) {
-        return service.getRoster(classId);
+    public RosterView getRoster(
+            @PathVariable String classId, @AuthenticationPrincipal PlatformUserPrincipal principal) {
+        return scopeService.getScopedRoster(principal, classId);
     }
 
     @GetMapping("/students")
