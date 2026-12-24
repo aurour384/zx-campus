@@ -28,6 +28,18 @@ const router = createRouter({
           meta: { title: '师生档案与班级名册' },
         },
         {
+          path: 'academic/courses',
+          name: 'academic-courses',
+          component: () => import('@/modules/academic/views/CourseVersionView.vue'),
+          meta: { title: '课程体系与版本发布' },
+        },
+        {
+          path: 'academic/schedule',
+          name: 'academic-schedule',
+          component: () => import('@/modules/academic/views/ScheduleView.vue'),
+          meta: { title: '培养计划与排课' },
+        },
+        {
           path: 'platform/accounts',
           name: 'platform-accounts',
           component: () => import('@/modules/platform/views/PlatformPlaceholderView.vue'),

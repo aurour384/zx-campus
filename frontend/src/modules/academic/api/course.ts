@@ -1,0 +1,47 @@
+import { http } from '@/api/http';
+import type {
+  CoursePublicationView,
+  CourseVersionRequest,
+  CourseVersionView,
+  OutlineItemRequest,
+  OutlineItemView,
+} from '../types';
+
+export async function fetchCourseVersions(): Promise<CourseVersionView[]> {
+  const { data } = await http.get<CourseVersionView[]>('/academic/course-versions');
+  return data;
+}
+
+export async function createCourseVersion(request: CourseVersionRequest): Promise<CourseVersionView> {
+  const { data } = await http.post<CourseVersionView>('/academic/course-versions', request);
+  return data;
+}
+
+export async function fetchOutlineItems(courseVersionId: string): Promise<OutlineItemView[]> {
+  const { data } = await http.get<OutlineItemView[]>(
+    `/academic/course-versions/${encodeURIComponent(courseVersionId)}/outline-items`,
+  );
+  return data;
+}
+
+export async function addOutlineItem(request: OutlineItemRequest): Promise<OutlineItemView> {
+  const { data } = await http.post<OutlineItemView>(
+    `/academic/course-versions/${encodeURIComponent(request.courseVersionId)}/outline-items`,
+    request,
+  );
+  return data;
+}
+
+export async function publishCourseVersion(courseVersionId: string): Promise<CoursePublicationView> {
+  const { data } = await http.post<CoursePublicationView>(
+    `/academic/course-versions/${encodeURIComponent(courseVersionId)}/publish`,
+  );
+  return data;
+}
+
+export async function fetchPublication(courseVersionId: string): Promise<CoursePublicationView> {
+  const { data } = await http.get<CoursePublicationView>(
+    `/academic/course-versions/${encodeURIComponent(courseVersionId)}/publication`,
+  );
+  return data;
+}

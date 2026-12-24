@@ -1,0 +1,392 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue';
+import {
+  addOutlineItem,
+  createCourseVersion,
+  fetchCourseVersions,
+  fetchOutlineItems,
+  fetchPublication,
+  publishCourseVersion,
+} from '../api/course';
+import type {
+  CoursePublicationView,
+  CourseVersionView,
+  OutlineItemView,
+  OutlineLevel,
+} from '../types';
+
+const LEVELS: OutlineLevel[] = ['STAGE', 'TOPIC', 'CHAPTER', 'LESSON'];
+const LEVEL_LABELS: Record<OutlineLevel, string> = {
+  STAGE: '阶段',
+  TOPIC: '专题',
+  CHAPTER: '章节',
+  LESSON: '课题',
+};
+
+const versions = ref<CourseVersionView[]>([]);
+const items = ref<OutlineItemView[]>([]);
+const selectedVersionId = ref('');
+const publication = ref<CoursePublicationView | null>(null);
+
+const loading = ref(false);
+const submitting = ref(false);
+const error = ref('');
+const formError = ref('');
+const notice = ref('');
+
+const versionForm = reactive({ versionCode: '', name: '' });
+const itemForm = reactive({
+  level: 'STAGE' as OutlineLevel,
+  parentId: '',
+  name: '',
+  coreTechnology: '',
+  standardHours: 2,
+  sortOrder: 1,
+  aiReviewed: true,
+});
+
+const selectedVersion = computed(() =>
+  versions.value.find(item => item.courseVersionId === selectedVersionId.value) ?? null,
+);
+const levelIndex = computed(() => LEVELS.indexOf(itemForm.level));
+const parentOptions = computed(() => {
+  if (levelIndex.value === 0) return [];
+  const parentLevel = LEVELS[levelIndex.value - 1];
+  return items.value.filter(item => item.level === parentLevel && item.status === 'ACTIVE');
+});
+const isDraft = computed(() => selectedVersion.value?.status === 'DRAFT');
+
+function messageOf(err: unknown): string {
+  return err instanceof Error && err.message ? err.message : '请求失败，请稍后重试';
+}
+
+async function loadItems(): Promise<void> {
+  publication.value = null;
+  if (!selectedVersionId.value) {
+    items.value = [];
+    return;
+  }
+  items.value = await fetchOutlineItems(selectedVersionId.value);
+  if (!isDraft.value) {
+    publication.value = await fetchPublication(selectedVersionId.value);
+  }
+  itemForm.parentId = '';
+}
+
+async function loadAll(): Promise<void> {
+  loading.value = true;
+  error.value = '';
+  try {
+    versions.value = await fetchCourseVersions();
+    if (!selectedVersionId.value && versions.value.length > 0) {
+      selectedVersionId.value = versions.value[0].courseVersionId;
+    }
+    if (selectedVersionId.value && !versions.value.some(v => v.courseVersionId === selectedVersionId.value)) {
+      selectedVersionId.value = versions.value[0]?.courseVersionId ?? '';
+    }
+    await loadItems();
+  } catch (err) {
+    error.value = messageOf(err);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function submitVersion(): Promise<void> {
+  if (!versionForm.versionCode.trim() || !versionForm.name.trim()) {
+    formError.value = '版本编码与版本名称不能为空';
+    return;
+  }
+  submitting.value = true;
+  formError.value = '';
+  notice.value = '';
+  try {
+    const created = await createCourseVersion({
+      versionCode: versionForm.versionCode.trim(),
+      name: versionForm.name.trim(),
+    });
+    notice.value = `课程版本已创建：${created.name}（${created.versionCode}）`;
+    selectedVersionId.value = created.courseVersionId;
+    versionForm.versionCode = '';
+    versionForm.name = '';
+    await loadAll();
+  } catch (err) {
+    formError.value = messageOf(err);
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function submitItem(): Promise<void> {
+  if (!selectedVersionId.value) {
+    formError.value = '请先选择课程版本';
+    return;
+  }
+  if (levelIndex.value > 0 && !itemForm.parentId) {
+    formError.value = `${LEVEL_LABELS[itemForm.level]}必须选择上一级目录`;
+    return;
+  }
+  if (!itemForm.name.trim() || !Number.isInteger(itemForm.standardHours) || itemForm.standardHours < 1) {
+    formError.value = '目录名称不能为空，标准课时必须为正整数';
+    return;
+  }
+  submitting.value = true;
+  formError.value = '';
+  notice.value = '';
+  try {
+    const created = await addOutlineItem({
+      courseVersionId: selectedVersionId.value,
+      parentId: levelIndex.value > 0 ? itemForm.parentId : undefined,
+      level: itemForm.level,
+      name: itemForm.name.trim(),
+      coreTechnology: itemForm.coreTechnology.trim() || undefined,
+      standardHours: itemForm.standardHours,
+      sortOrder: itemForm.sortOrder,
+      aiReviewed: itemForm.aiReviewed,
+    });
+    notice.value = `已新增${LEVEL_LABELS[created.level]}：${created.name}`;
+    itemForm.name = '';
+    itemForm.coreTechnology = '';
+    await loadAll();
+  } catch (err) {
+    formError.value = messageOf(err);
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function publish(): Promise<void> {
+  if (!selectedVersionId.value) return;
+  submitting.value = true;
+  formError.value = '';
+  notice.value = '';
+  try {
+    const result = await publishCourseVersion(selectedVersionId.value);
+    publication.value = result;
+    notice.value = `整稿发布完成：${result.lessonCount} 个课题，累计 ${result.totalHours} 标准课时；目录已锁定`;
+    await loadAll();
+  } catch (err) {
+    formError.value = messageOf(err);
+  } finally {
+    submitting.value = false;
+  }
+}
+
+function onLevelChange(): void {
+  itemForm.parentId = '';
+}
+
+onMounted(loadAll);
+</script>
+
+<template>
+  <div class="course">
+    <div v-if="notice" class="banner banner--ok" role="status">{{ notice }}</div>
+    <div v-if="formError" class="banner banner--error" role="alert">{{ formError }}</div>
+    <div v-if="error" class="banner banner--error" role="alert">
+      {{ error }}
+      <button type="button" @click="loadAll">重试</button>
+    </div>
+
+    <section class="panel">
+      <div class="panel__head">
+        <h2>课程体系与版本（甲03）</h2>
+        <label class="inline-field">
+          选择版本
+          <select v-model="selectedVersionId" data-test="version-select" @change="loadItems">
+            <option value="">请选择</option>
+            <option v-for="version in versions" :key="version.courseVersionId" :value="version.courseVersionId">
+              {{ version.versionCode }} · {{ version.name }}（{{ version.status }}）
+            </option>
+          </select>
+        </label>
+      </div>
+      <form class="form" @submit.prevent="submitVersion">
+        <input v-model="versionForm.versionCode" placeholder="版本编码" data-test="version-code" />
+        <input v-model="versionForm.name" placeholder="版本名称" data-test="version-name" />
+        <button type="submit" :disabled="submitting" data-test="submit-version">新建课程版本</button>
+      </form>
+      <p v-if="selectedVersion && isDraft" class="muted">
+        当前版本为草稿，可维护四级目录；整稿发布后目录锁定，旧班仍按原版本查看。
+      </p>
+      <p v-else-if="selectedVersion" class="muted">当前版本已发布，目录只读；如需调整请新建课程版本。</p>
+      <button
+        v-if="isDraft"
+        type="button"
+        :disabled="submitting"
+        data-test="publish-version"
+        @click="publish"
+      >
+        整稿发布（排除停用及未核对 AI 课题）
+      </button>
+      <div v-if="publication" class="summary" data-test="publication-summary">
+        阶段 {{ publication.stageCount }} ｜ 专题 {{ publication.topicCount }} ｜ 章节 {{ publication.chapterCount }}
+        ｜ 课题 {{ publication.lessonCount }} ｜ 累计标准课时 {{ publication.totalHours }}
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="panel">
+        <h2>四级目录维护</h2>
+        <form class="form" @submit.prevent="submitItem">
+          <select v-model="itemForm.level" data-test="outline-level" @change="onLevelChange">
+            <option v-for="level in LEVELS" :key="level" :value="level">{{ LEVEL_LABELS[level] }}</option>
+          </select>
+          <select v-if="levelIndex > 0" v-model="itemForm.parentId" data-test="outline-parent">
+            <option value="">选择上一级{{ LEVEL_LABELS[LEVELS[levelIndex - 1]] }}</option>
+            <option v-for="parent in parentOptions" :key="parent.itemId" :value="parent.itemId">
+              {{ parent.name }}
+            </option>
+          </select>
+          <input v-model="itemForm.name" placeholder="名称" data-test="outline-name" />
+          <input v-model="itemForm.coreTechnology" placeholder="核心技术（可选）" />
+          <input v-model.number="itemForm.standardHours" type="number" min="1" placeholder="标准课时" data-test="outline-hours" />
+          <input v-model.number="itemForm.sortOrder" type="number" placeholder="排序" />
+          <label class="inline-field">
+            <input v-model="itemForm.aiReviewed" type="checkbox" data-test="outline-ai-reviewed" />
+            AI 建议已人工核对
+          </label>
+          <button type="submit" :disabled="submitting || !isDraft" data-test="submit-outline">
+            新增目录项
+          </button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>目录清单</h2>
+        <p v-if="loading" class="muted">加载中…</p>
+        <p v-else-if="items.length === 0" class="muted">该版本暂无目录项。</p>
+        <table v-else class="data-table">
+          <thead>
+            <tr>
+              <th>层级</th>
+              <th>名称</th>
+              <th>标准课时</th>
+              <th>状态</th>
+              <th>AI 核对</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in items" :key="item.itemId">
+              <td>{{ LEVEL_LABELS[item.level] }}</td>
+              <td :style="{ paddingLeft: `${8 + LEVELS.indexOf(item.level) * 16}px` }">{{ item.name }}</td>
+              <td>{{ item.standardHours }}</td>
+              <td>{{ item.status }}</td>
+              <td>{{ item.aiReviewed ? '已核对' : '未核对' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.course {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panel {
+  padding: 16px 20px;
+  background: var(--zx-paper);
+  border: 1px solid var(--zx-line);
+  border-radius: 6px;
+}
+
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.inline-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+input,
+select,
+button {
+  padding: 6px 10px;
+  border: 1px solid var(--zx-line);
+  border-radius: 4px;
+  font: inherit;
+  background: #fff;
+  color: var(--zx-ink);
+}
+
+button {
+  cursor: pointer;
+  border-color: var(--zx-brand);
+  color: var(--zx-brand);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 4px;
+}
+
+.banner--ok {
+  background: #eaf7ef;
+  color: #1c6b3a;
+}
+
+.banner--error {
+  background: #fdecec;
+  color: #a12626;
+}
+
+.muted {
+  color: var(--zx-soft);
+  font-size: 13px;
+}
+
+.summary {
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: #f2f7fb;
+  border-radius: 4px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.data-table th,
+.data-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--zx-line);
+  text-align: left;
+}
+</style>

@@ -1,0 +1,261 @@
+package com.zxcampus.academic.service;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.zxcampus.academic.dto.CoursePublicationView;
+import com.zxcampus.academic.dto.CourseVersionRequest;
+import com.zxcampus.academic.dto.CourseVersionView;
+import com.zxcampus.academic.dto.OutlineItemRequest;
+import com.zxcampus.academic.dto.OutlineItemView;
+import com.zxcampus.academic.entity.CourseOutlineItemEntity;
+import com.zxcampus.academic.entity.CourseVersionEntity;
+import com.zxcampus.academic.mapper.CourseOutlineItemMapper;
+import com.zxcampus.academic.mapper.CourseVersionMapper;
+import com.zxcampus.common.api.ApiException;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Set;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 甲03（D2）：课程四级目录、标准课时汇总与整稿发布；发布后目录锁定，旧班仍按原版本查看。 */
+@Service
+public class AcademicCourseService {
+
+    private static final List<String> LEVELS = List.of("STAGE", "TOPIC", "CHAPTER", "LESSON");
+
+    private final CourseVersionMapper versionMapper;
+    private final CourseOutlineItemMapper itemMapper;
+
+    public AcademicCourseService(CourseVersionMapper versionMapper, CourseOutlineItemMapper itemMapper) {
+        this.versionMapper = versionMapper;
+        this.itemMapper = itemMapper;
+    }
+
+    public List<CourseVersionView> listCourseVersions() {
+        return versionMapper.selectList(Wrappers.lambdaQuery(CourseVersionEntity.class)
+                        .orderByAsc(CourseVersionEntity::getVersionCode))
+                .stream()
+                .map(AcademicCourseService::toVersionView)
+                .toList();
+    }
+
+    @Transactional
+    public CourseVersionView createCourseVersion(CourseVersionRequest request) {
+        String versionCode = request.versionCode().trim();
+        if (versionMapper.selectCount(Wrappers.lambdaQuery(CourseVersionEntity.class)
+                .eq(CourseVersionEntity::getVersionCode, versionCode)) > 0) {
+            throw conflict("DUPLICATE_COURSE_VERSION_CODE", "课程版本编码已存在");
+        }
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        CourseVersionEntity entity = new CourseVersionEntity();
+        entity.setVersionCode(versionCode);
+        entity.setName(request.name().trim());
+        entity.setStatus("DRAFT");
+        entity.setCreatedAt(now);
+        entity.setUpdatedAt(now);
+        try {
+            versionMapper.insert(entity);
+        } catch (DataIntegrityViolationException ex) {
+            throw conflict("DUPLICATE_COURSE_VERSION_CODE", "课程版本编码已存在");
+        }
+        return toVersionView(entity);
+    }
+
+    @Transactional
+    public OutlineItemView addOutlineItem(OutlineItemRequest request) {
+        CourseVersionEntity version = requireVersion(parseId(request.courseVersionId(), "courseVersionId"));
+        if (!"DRAFT".equals(version.getStatus())) {
+            throw conflict("COURSE_VERSION_LOCKED", "已发布的课程版本目录不可改写，请新建版本");
+        }
+        String level = request.level().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!LEVELS.contains(level)) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "level 必须为 STAGE/TOPIC/CHAPTER/LESSON");
+        }
+        Long parentId = parseId(request.parentId(), "parentId");
+        if (level.equals("STAGE")) {
+            if (parentId != null) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "阶段不能指定上一级目录");
+            }
+        } else {
+            if (parentId == null) {
+                throw ApiException.badRequest("VALIDATION_ERROR", level + " 必须指定上一级目录");
+            }
+            CourseOutlineItemEntity parent = requireItem(parentId);
+            if (!version.getId().equals(parent.getCourseVersionId())
+                    || !LEVELS.get(LEVELS.indexOf(level) - 1).equals(parent.getLevel())) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "上一级目录层级或课程版本不匹配");
+            }
+        }
+        int standardHours = request.standardHours();
+        if (standardHours < 1) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "标准课时必须为正整数");
+        }
+        String name = request.name().trim();
+        if (duplicateNameExists(version.getId(), parentId, name)) {
+            throw conflict("DUPLICATE_OUTLINE_ITEM_NAME", "同一父级下已存在同名目录或课题");
+        }
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        CourseOutlineItemEntity entity = new CourseOutlineItemEntity();
+        entity.setCourseVersionId(version.getId());
+        entity.setParentId(parentId);
+        entity.setLevel(level);
+        entity.setName(name);
+        entity.setCoreTechnology(blankToNull(request.coreTechnology()));
+        entity.setStandardHours(standardHours);
+        entity.setSortOrder(request.sortOrder() == null ? 0 : request.sortOrder());
+        entity.setStatus("ACTIVE");
+        entity.setAiReviewed(!Boolean.FALSE.equals(request.aiReviewed()));
+        entity.setCreatedAt(now);
+        entity.setUpdatedAt(now);
+        try {
+            itemMapper.insert(entity);
+        } catch (DataIntegrityViolationException ex) {
+            throw conflict("DUPLICATE_OUTLINE_ITEM_NAME", "同一父级下已存在同名目录或课题");
+        }
+        return toItemView(entity);
+    }
+
+    public List<OutlineItemView> listOutlineItems(String courseVersionId) {
+        Long versionId = parseId(courseVersionId, "courseVersionId");
+        requireVersion(versionId);
+        return itemMapper.selectList(Wrappers.lambdaQuery(CourseOutlineItemEntity.class)
+                        .eq(CourseOutlineItemEntity::getCourseVersionId, versionId)
+                        .orderByAsc(CourseOutlineItemEntity::getSortOrder)
+                        .orderByAsc(CourseOutlineItemEntity::getId))
+                .stream()
+                .map(AcademicCourseService::toItemView)
+                .toList();
+    }
+
+    /** 整稿发布：排除停用及未经人工核对的 AI 课题，发布后按版本汇总课时并锁定目录。 */
+    @Transactional
+    public CoursePublicationView publishCourseVersion(String courseVersionId) {
+        CourseVersionEntity version = requireVersion(parseId(courseVersionId, "courseVersionId"));
+        if (!"DRAFT".equals(version.getStatus())) {
+            throw conflict("COURSE_VERSION_ALREADY_PUBLISHED", "该课程版本已发布，无需重复发布");
+        }
+        List<CourseOutlineItemEntity> all = itemMapper.selectList(Wrappers.lambdaQuery(CourseOutlineItemEntity.class)
+                .eq(CourseOutlineItemEntity::getCourseVersionId, version.getId()));
+        List<CourseOutlineItemEntity> eligible = all.stream().filter(AcademicCourseService::isEligible).toList();
+        Set<Long> eligibleIds = eligible.stream().map(CourseOutlineItemEntity::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        for (CourseOutlineItemEntity item : eligible) {
+            if (item.getParentId() != null && !eligibleIds.contains(item.getParentId())) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "目录项 " + item.getName() + " 的上一级未核对或已停用");
+            }
+        }
+        if (eligible.stream().noneMatch(item -> "LESSON".equals(item.getLevel()))) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "没有可发布的课题，整稿发布已取消");
+        }
+        int totalHours = eligible.stream()
+                .filter(item -> "LESSON".equals(item.getLevel()))
+                .mapToInt(CourseOutlineItemEntity::getStandardHours)
+                .sum();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        version.setStatus("PUBLISHED");
+        version.setPublishedAt(now);
+        version.setUpdatedAt(now);
+        try {
+            versionMapper.updateById(version);
+        } catch (DataIntegrityViolationException ex) {
+            throw conflict("COURSE_VERSION_ALREADY_PUBLISHED", "该课程版本已发布");
+        }
+        return new CoursePublicationView(
+                String.valueOf(version.getId()), version.getVersionCode(), version.getName(),
+                countLevel(eligible, "STAGE"), countLevel(eligible, "TOPIC"),
+                countLevel(eligible, "CHAPTER"), countLevel(eligible, "LESSON"),
+                totalHours, now);
+    }
+
+    public CoursePublicationView getPublication(String courseVersionId) {
+        CourseVersionEntity version = requireVersion(parseId(courseVersionId, "courseVersionId"));
+        List<CourseOutlineItemEntity> eligible = itemMapper.selectList(Wrappers.lambdaQuery(CourseOutlineItemEntity.class)
+                .eq(CourseOutlineItemEntity::getCourseVersionId, version.getId()))
+                .stream().filter(AcademicCourseService::isEligible).toList();
+        int totalHours = eligible.stream()
+                .filter(item -> "LESSON".equals(item.getLevel()))
+                .mapToInt(CourseOutlineItemEntity::getStandardHours)
+                .sum();
+        return new CoursePublicationView(
+                String.valueOf(version.getId()), version.getVersionCode(), version.getName(),
+                countLevel(eligible, "STAGE"), countLevel(eligible, "TOPIC"),
+                countLevel(eligible, "CHAPTER"), countLevel(eligible, "LESSON"),
+                totalHours, version.getPublishedAt());
+    }
+
+    private boolean duplicateNameExists(Long versionId, Long parentId, String name) {
+        var query = Wrappers.lambdaQuery(CourseOutlineItemEntity.class)
+                .eq(CourseOutlineItemEntity::getCourseVersionId, versionId)
+                .eq(CourseOutlineItemEntity::getName, name);
+        if (parentId == null) {
+            query.isNull(CourseOutlineItemEntity::getParentId);
+        } else {
+            query.eq(CourseOutlineItemEntity::getParentId, parentId);
+        }
+        return itemMapper.selectCount(query) > 0;
+    }
+
+    private static boolean isEligible(CourseOutlineItemEntity item) {
+        return "ACTIVE".equals(item.getStatus()) && !Boolean.FALSE.equals(item.getAiReviewed());
+    }
+
+    private static int countLevel(List<CourseOutlineItemEntity> items, String level) {
+        return (int) items.stream().filter(item -> level.equals(item.getLevel())).count();
+    }
+
+    private CourseVersionEntity requireVersion(Long versionId) {
+        if (versionId == null) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "courseVersionId 不能为空");
+        }
+        CourseVersionEntity entity = versionMapper.selectById(versionId);
+        if (entity == null) {
+            throw ApiException.notFound("COURSE_VERSION_NOT_FOUND", "未找到该课程版本");
+        }
+        return entity;
+    }
+
+    private CourseOutlineItemEntity requireItem(Long itemId) {
+        CourseOutlineItemEntity entity = itemMapper.selectById(itemId);
+        if (entity == null) {
+            throw ApiException.notFound("OUTLINE_ITEM_NOT_FOUND", "未找到该目录项");
+        }
+        return entity;
+    }
+
+    private static Long parseId(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException ex) {
+            throw ApiException.badRequest("VALIDATION_ERROR", fieldName + " 必须为数字");
+        }
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static ApiException conflict(String code, String message) {
+        return new ApiException(HttpStatus.CONFLICT, code, message);
+    }
+
+    private static CourseVersionView toVersionView(CourseVersionEntity entity) {
+        return new CourseVersionView(
+                String.valueOf(entity.getId()), entity.getVersionCode(), entity.getName(),
+                entity.getStatus(), entity.getPublishedAt());
+    }
+
+    private static OutlineItemView toItemView(CourseOutlineItemEntity entity) {
+        return new OutlineItemView(
+                String.valueOf(entity.getId()), String.valueOf(entity.getCourseVersionId()),
+                entity.getParentId() == null ? null : String.valueOf(entity.getParentId()),
+                entity.getLevel(), entity.getName(), entity.getCoreTechnology(),
+                entity.getStandardHours(), entity.getSortOrder() == null ? 0 : entity.getSortOrder(),
+                entity.getStatus(), !Boolean.FALSE.equals(entity.getAiReviewed()));
+    }
+}
