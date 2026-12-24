@@ -55,7 +55,7 @@ class AuthControllerTest {
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
                 principal, null, principal.getAuthorities());
         CurrentUserView view = new CurrentUserView(
-                "1", "admin", "平台管理员", List.of("ADMIN"),
+                "1", "admin", "平台管理员", List.of("ADMIN"), "ADMIN",
                 List.of(new MenuItemView("1", null, "insight.batch-stats", "作业批次统计", "/insight/batch-stats", null, 10)));
         when(authenticationManager.authenticate(any())).thenReturn(authentication);
         when(authService.toCurrentUserView(principal)).thenReturn(view);
@@ -101,7 +101,7 @@ class AuthControllerTest {
     void currentUserComesFromAuthenticatedPrincipal() {
         PlatformUserPrincipal principal = new PlatformUserPrincipal(
                 2L, "teacher", "$2a$10$hash", "示例教师", "ACTIVE", List.of("TEACHER"));
-        CurrentUserView view = new CurrentUserView("2", "teacher", "示例教师", List.of("TEACHER"), List.of());
+        CurrentUserView view = new CurrentUserView("2", "teacher", "示例教师", List.of("TEACHER"), "TEACHER", List.of());
         when(authService.toCurrentUserView(principal)).thenReturn(view);
         AuthController controller = new AuthController(authenticationManager, securityContextRepository, authService);
 

@@ -3,10 +3,12 @@ package com.zxcampus.common.security;
 import tools.jackson.databind.ObjectMapper;
 import com.zxcampus.common.api.ApiError;
 import com.zxcampus.common.api.TraceIdFilter;
+import com.zxcampus.platform.security.PlatformSessionRefreshFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -20,6 +22,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
@@ -41,7 +44,11 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http, SecurityContextRepository securityContextRepository) throws Exception {
+            HttpSecurity http,
+            SecurityContextRepository securityContextRepository,
+            ObjectProvider<PlatformSessionRefreshFilter> refreshFilterProvider) throws Exception {
+        refreshFilterProvider.ifAvailable(filter ->
+                http.addFilterAfter(filter, SecurityContextHolderFilter.class));
         return http
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
@@ -55,6 +62,14 @@ public class SecurityConfig {
                                 "/api/v1/health", "/api/v1/csrf", "/api/v1/auth/login",
                                 "/error", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                         .permitAll()
+                        // D2：教务管理入口与账号/角色/菜单配置只允许当前活动角色为 ADMIN；
+                        // 各业务模块的对象归属和班级范围仍由 platform 数据范围服务及业务域校验。
+                        .requestMatchers(
+                                "/api/v1/academic/**",
+                                "/api/v1/platform/accounts/**",
+                                "/api/v1/platform/roles/**",
+                                "/api/v1/platform/menus")
+                        .hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(jsonEntryPoint(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "未登录或会话已失效"))

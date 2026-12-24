@@ -10,5 +10,6 @@ public record CurrentUserView(
         String username,
         String displayName,
         List<String> roles,
+        String activeRole,
         List<MenuItemView> menus) {
 }

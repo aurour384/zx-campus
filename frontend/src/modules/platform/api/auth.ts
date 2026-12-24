@@ -21,3 +21,9 @@ export async function fetchCurrentUser(): Promise<CurrentUser> {
   const { data } = await http.get<CurrentUser>('/auth/me');
   return data;
 }
+
+export async function switchRole(roleCode: string): Promise<CurrentUser> {
+  await ensureCsrfCookie();
+  const { data } = await http.post<CurrentUser>('/auth/switch-role', { roleCode });
+  return data;
+}

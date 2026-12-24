@@ -29,6 +29,9 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# Local uploaded files and private storage
+data/
+
 # Local configuration and secrets
 .env
 .env.*

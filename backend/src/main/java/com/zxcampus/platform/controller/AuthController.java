@@ -3,6 +3,7 @@ package com.zxcampus.platform.controller;
 import com.zxcampus.common.api.ApiException;
 import com.zxcampus.platform.dto.CurrentUserView;
 import com.zxcampus.platform.dto.LoginRequest;
+import com.zxcampus.platform.dto.SwitchRoleRequest;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
 import com.zxcampus.platform.service.PlatformAuthService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -88,5 +89,28 @@ public class AuthController {
     @Operation(summary = "当前登录身份、角色与可见菜单")
     public CurrentUserView me(@AuthenticationPrincipal PlatformUserPrincipal principal) {
         return authService.toCurrentUserView(principal);
+    }
+
+    @PostMapping("/switch-role")
+    @Operation(summary = "在本人已分配角色之间切换，只使用该角色的操作权与数据范围")
+    public CurrentUserView switchRole(
+            @AuthenticationPrincipal PlatformUserPrincipal principal,
+            @Valid @RequestBody SwitchRoleRequest request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        String roleCode = request.roleCode().trim();
+        if (!principal.getAllRoleCodes().contains(roleCode)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ROLE_NOT_ASSIGNED", "当前账号未分配该角色");
+        }
+        PlatformUserPrincipal switched = principal.withActiveRole(roleCode);
+        Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
+                switched, null, switched.getAuthorities());
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(authentication);
+        SecurityContextHolder.setContext(context);
+        httpRequest.getSession(true);
+        httpRequest.changeSessionId();
+        securityContextRepository.saveContext(context, httpRequest, httpResponse);
+        return authService.toCurrentUserView(switched);
     }
 }
