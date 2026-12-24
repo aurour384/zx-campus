@@ -23,6 +23,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ex.getStatus()).body(error(ex.getCode(), ex.getMessage()));
     }
 
+    @ExceptionHandler(MissingItemsException.class)
+    public ResponseEntity<ApiErrorDetails> handleMissingItems(MissingItemsException ex) {
+        return ResponseEntity.badRequest().body(new ApiErrorDetails(
+                "MISSING_REQUIRED_ITEMS", ex.getMessage(), MDC.get(TraceIdFilter.MDC_KEY), ex.getMissingItemCodes()));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex) {
         String field = ex.getBindingResult().getFieldErrors().stream()
