@@ -8,7 +8,6 @@ import com.zxcampus.insight.port.RecordingAudioPort;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,9 +15,9 @@ import org.springframework.stereotype.Component;
  * 其余能力（如录制后评价）仍委托给样例适配器。
  * 仅当 zx.insight.lfasr.enabled=true 时生效，结果标注 simulated=false；
  * 未启用时仍由 {@link SampleAiCapabilityInvoker} 提供全部模拟结果。
+ * 由 {@link InsightCapabilityRouter} 按 supports 路由到本适配器。
  */
 @Component
-@Primary
 @ConditionalOnProperty(prefix = "zx.insight.lfasr", name = "enabled", havingValue = "true")
 public class IFlytekLfasrTranscriptionInvoker implements AiCapabilityPort {
 
@@ -45,6 +44,11 @@ public class IFlytekLfasrTranscriptionInvoker implements AiCapabilityPort {
     @Override
     public boolean simulated() {
         return false;
+    }
+
+    @Override
+    public boolean supports(String capabilityCode) {
+        return TRANSCRIBE_CAPABILITY.equals(capabilityCode);
     }
 
     @Override

@@ -12,4 +12,12 @@ public interface AiCapabilityPort {
     default boolean simulated() {
         return false;
     }
+
+    /**
+     * 该适配器是否接管指定能力编号。真实适配器按需覆盖，
+     * 未接管的能力（及未启用的能力）由样例适配器兜底。
+     */
+    default boolean supports(String capabilityCode) {
+        return false;
+    }
 }
