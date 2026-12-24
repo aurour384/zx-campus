@@ -87,6 +87,12 @@ const router = createRouter({
           component: () => import('@/modules/insight/views/AiWorkflowsView.vue'),
           meta: { title: 'AI 能力编排' },
         },
+        {
+          path: 'insight/teaching-supervision',
+          name: 'insight-teaching-supervision',
+          component: () => import('@/modules/insight/views/TeachingSupervisionView.vue'),
+          meta: { title: '教学监督与改进' },
+        },
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },

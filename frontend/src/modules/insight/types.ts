@@ -243,3 +243,64 @@ export interface AiWorkflowRunResult {
   success: boolean;
   steps: AiWorkflowStepRun[];
 }
+
+export type TeachingIssueStatus = 'ASSIGNED' | 'EVIDENCE_SUBMITTED' | 'CLOSED';
+export type EvidenceOutcome = 'PENDING' | 'ACCEPTED' | 'NOT_ACCEPTED';
+
+export interface TeachingEvidence {
+  id: number;
+  evidenceType: string;
+  evidenceRef: string;
+  description: string | null;
+  submittedBy: string;
+  outcome: EvidenceOutcome;
+  submittedAt: string;
+  reviewedAt: string | null;
+}
+
+export interface TeachingIssue {
+  id: number;
+  scopeType: string;
+  scopeRef: string;
+  title: string;
+  description: string | null;
+  recordType: string;
+  recordRef: string;
+  teacherId: string;
+  requirement: string;
+  status: TeachingIssueStatus;
+  createdBy: string;
+  followUpReason: string | null;
+  closedBy: string | null;
+  closedAt: string | null;
+  closeType: string | null;
+  closeNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+  evidences: TeachingEvidence[];
+}
+
+export interface CreateTeachingIssuePayload {
+  scopeType: string;
+  scopeRef: string;
+  title: string;
+  description?: string;
+  recordType: string;
+  recordRef: string;
+  teacherId: string;
+  requirement: string;
+  operator: string;
+}
+
+export interface SubmitTeachingEvidencePayload {
+  evidenceType: string;
+  evidenceRef: string;
+  description?: string;
+  operator: string;
+}
+
+export interface ReviewTeachingIssuePayload {
+  operator: string;
+  decision: 'CLOSE' | 'CONTINUE_FOLLOW_UP' | 'CLOSE_NO_IMPROVEMENT';
+  note?: string;
+}
