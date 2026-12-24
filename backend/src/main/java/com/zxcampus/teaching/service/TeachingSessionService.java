@@ -69,7 +69,7 @@ public class TeachingSessionService {
         if (classCount == null || classCount == 0) {
             throw ApiException.notFound("CLASS_NOT_FOUND", "未找到该班级");
         }
-        access.requireClassTeacher(classId, teacherId);
+        access.requireClassTeacher(principal, classId);
         long existing = sessionRecordMapper.selectCount(Wrappers.lambdaQuery(SessionRecordEntity.class)
                 .eq(SessionRecordEntity::getSessionId, sessionId));
         if (existing > 0) {
@@ -182,7 +182,7 @@ public class TeachingSessionService {
                         .orderByAsc(SessionRecordEntity::getCreatedAt));
         if (teacherId != null) {
             for (SessionRecordEntity record : records) {
-                access.requireClassTeacher(record.getClassId(), teacherId);
+                access.requireClassTeacher(principal, record.getClassId());
             }
         }
         return records.stream().map(TeachingSessionService::toView).toList();
@@ -193,7 +193,7 @@ public class TeachingSessionService {
         SessionRecordEntity record = requireRecord(recordId);
         if (!access.isAdmin(principal)) {
             Long teacherId = access.requireTeacher(principal);
-            access.requireClassTeacher(record.getClassId(), teacherId);
+            access.requireClassTeacher(principal, record.getClassId());
         }
         Map<Long, SessionStudentStatusEntity> statusByStudent = new HashMap<>();
         studentStatusMapper.selectList(Wrappers.lambdaQuery(SessionStudentStatusEntity.class)
@@ -217,7 +217,7 @@ public class TeachingSessionService {
         Long recordId = TeachingIds.parse(recordIdText, "recordId");
         Long studentId = TeachingIds.parse(studentIdText, "studentId");
         SessionRecordEntity record = requireRecord(recordId);
-        access.requireClassTeacher(record.getClassId(), teacherId);
+        access.requireClassTeacher(principal, record.getClassId());
         Long studentClassId = academicLookup.findStudentClassId(studentId);
         if (studentClassId == null || !studentClassId.equals(record.getClassId())) {
             throw TeachingAccess.forbidden("STUDENT_NOT_IN_CLASS", "该学生不属于本次授课班级");
@@ -268,7 +268,7 @@ public class TeachingSessionService {
         if (classId != null && !classId.equals(studentClassId)) {
             throw TeachingAccess.forbidden("STUDENT_NOT_IN_CLASS", "该学生不属于所选班级");
         }
-        access.requireClassTeacher(studentClassId, teacherId);
+        access.requireClassTeacher(principal, studentClassId);
         Long courseVersionId = TeachingIds.parseOptional(request.courseVersionId(), "courseVersionId");
         if (courseVersionId == null) {
             courseVersionId = academicLookup.findClassCourseVersionId(studentClassId);
@@ -345,7 +345,7 @@ public class TeachingSessionService {
                 }
             } else {
                 Long teacherId = access.requireTeacher(principal);
-                access.requireClassTeacher(studentClassId, teacherId);
+                access.requireClassTeacher(principal, studentClassId);
             }
         }
         return progressView(studentId, studentClassId);
