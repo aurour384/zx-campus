@@ -217,21 +217,23 @@ class TeachingSessionServiceTest {
     }
 
     private static SessionRecordEntity sampleRecord() {
+        LocalDateTime actualStart = LocalDateTime.of(2026, 12, 24, 1, 0);
+        LocalDateTime actualEnd = actualStart.plusHours(2);
         SessionRecordEntity record = new SessionRecordEntity();
         record.setId(7001L);
         record.setSessionId(5001L);
         record.setClassId(1001L);
         record.setCourseVersionId(4001L);
         record.setTeacherId(2001L);
-        record.setPlannedStartAt(LocalDateTime.now().minusHours(2));
-        record.setPlannedEndAt(LocalDateTime.now().minusHours(1));
+        record.setPlannedStartAt(actualStart);
+        record.setPlannedEndAt(actualEnd);
         record.setPlannedContent("计划：需求分析");
-        record.setActualStartAt(LocalDateTime.now().minusHours(2));
-        record.setActualEndAt(LocalDateTime.now().minusHours(1));
+        record.setActualStartAt(actualStart);
+        record.setActualEndAt(actualEnd);
         record.setActualContent("实际：完成需求分析");
         record.setStatus("RECORDED");
         record.setVersion(0);
-        record.setCreatedAt(LocalDateTime.now().minusHours(2));
+        record.setCreatedAt(actualStart);
         return record;
     }
 }
