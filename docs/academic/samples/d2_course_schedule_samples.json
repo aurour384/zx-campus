@@ -1,0 +1,81 @@
+{
+  "notice": "模拟/对齐样例，用于 D2 联调编号与字段对齐；真实验收以真实登录、真实数据库执行结果为准",
+  "task": "甲03 发布第一版课程；甲04 完成教师分工并排一节课",
+  "numberingContract": {
+    "courseVersionId": "4001（第一版，已整稿发布）/ 4002（第二版，换版后新班可绑，旧班仍用 4001）",
+    "outlineItemId": "甲03 四级目录生成，如 4101 阶段 / 4201 专题 / 4301 章节 / 4401 课题",
+    "trainingPlanId": "甲04 培养计划生成，如 6001（班级 1001 绑定课程版本 4001）",
+    "assignmentId": "甲04 教师分工生成，如 7001（课题 4401 → 教师 2001）",
+    "sessionId": "甲04 排课生成，与甲07 占位编号 5001 对齐"
+  },
+  "publishedCourseVersion": {
+    "courseVersionId": "4001",
+    "versionCode": "V1",
+    "name": "知行课堂第一版课程",
+    "status": "PUBLISHED",
+    "levels": ["STAGE", "TOPIC", "CHAPTER", "LESSON"],
+    "publishRule": "排除 DISABLED 与 aiReviewed=false 的课题；发布后目录锁定；汇总 LESSON 标准课时"
+  },
+  "outlineExample": [
+    {
+      "itemId": "4101",
+      "parentId": null,
+      "level": "STAGE",
+      "name": "阶段一：Web 前端基础",
+      "standardHours": 2
+    },
+    {
+      "itemId": "4201",
+      "parentId": "4101",
+      "level": "TOPIC",
+      "name": "专题一：Vue 基础",
+      "standardHours": 2
+    },
+    {
+      "itemId": "4301",
+      "parentId": "4201",
+      "level": "CHAPTER",
+      "name": "章节一：组件与响应式",
+      "standardHours": 2
+    },
+    {
+      "itemId": "4401",
+      "parentId": "4301",
+      "level": "LESSON",
+      "name": "课题一：第一个组件",
+      "coreTechnology": "Vue 3",
+      "standardHours": 6,
+      "status": "ACTIVE",
+      "aiReviewed": true
+    }
+  ],
+  "trainingPlan": {
+    "trainingPlanId": "6001",
+    "classId": "1001",
+    "courseVersionId": "4001",
+    "name": "知行课堂-2026春-软件1班培养计划",
+    "status": "ACTIVE",
+    "versionSwapRule": "换版时旧计划 ARCHIVED，旧场次与旧授课记录不改写"
+  },
+  "teacherAssignment": {
+    "assignmentId": "7001",
+    "trainingPlanId": "6001",
+    "outlineItemId": "4401",
+    "teacherId": "2001",
+    "status": "ACTIVE",
+    "rule": "仅在职教师可分工；任教方向不等于访问权限"
+  },
+  "session": {
+    "sessionId": "5001",
+    "trainingPlanId": "6001",
+    "classId": "1001",
+    "teacherId": "2001",
+    "outlineItemId": "4401",
+    "classroom": "A101",
+    "sessionDate": "2026-12-24",
+    "startTime": "09:00",
+    "endTime": "10:00",
+    "status": "SCHEDULED",
+    "conflictRule": "结束时间晚于开始时间；同日时段重叠且班级/教师/教室任一相同拒绝；半开区间 [start,end) 首尾相接允许；仅 SCHEDULED 可调课或取消"
+  }
+}

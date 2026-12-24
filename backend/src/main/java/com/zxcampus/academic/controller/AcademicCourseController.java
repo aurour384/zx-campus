@@ -1,0 +1,63 @@
+package com.zxcampus.academic.controller;
+
+import com.zxcampus.academic.dto.CoursePublicationView;
+import com.zxcampus.academic.dto.CourseVersionRequest;
+import com.zxcampus.academic.dto.CourseVersionView;
+import com.zxcampus.academic.dto.OutlineItemRequest;
+import com.zxcampus.academic.dto.OutlineItemView;
+import com.zxcampus.academic.service.AcademicCourseService;
+import jakarta.validation.Valid;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/academic/course-versions")
+public class AcademicCourseController {
+
+    private final AcademicCourseService service;
+
+    public AcademicCourseController(AcademicCourseService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public List<CourseVersionView> listCourseVersions() {
+        return service.listCourseVersions();
+    }
+
+    @PostMapping
+    public ResponseEntity<CourseVersionView> createCourseVersion(@Valid @RequestBody CourseVersionRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createCourseVersion(request));
+    }
+
+    @GetMapping("/{courseVersionId}/outline-items")
+    public List<OutlineItemView> listOutlineItems(@PathVariable String courseVersionId) {
+        return service.listOutlineItems(courseVersionId);
+    }
+
+    @PostMapping("/{courseVersionId}/outline-items")
+    public ResponseEntity<OutlineItemView> addOutlineItem(
+            @PathVariable String courseVersionId, @Valid @RequestBody OutlineItemRequest request) {
+        OutlineItemRequest body = new OutlineItemRequest(
+                courseVersionId, request.parentId(), request.level(), request.name(),
+                request.coreTechnology(), request.standardHours(), request.sortOrder(), request.aiReviewed());
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.addOutlineItem(body));
+    }
+
+    @PostMapping("/{courseVersionId}/publish")
+    public CoursePublicationView publish(@PathVariable String courseVersionId) {
+        return service.publishCourseVersion(courseVersionId);
+    }
+
+    @GetMapping("/{courseVersionId}/publication")
+    public CoursePublicationView publication(@PathVariable String courseVersionId) {
+        return service.getPublication(courseVersionId);
+    }
+}
