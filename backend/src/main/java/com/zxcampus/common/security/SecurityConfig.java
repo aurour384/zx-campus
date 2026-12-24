@@ -63,7 +63,7 @@ public class SecurityConfig {
                                 "/api/v1/health", "/api/v1/csrf", "/api/v1/auth/login",
                                 "/error", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                         .permitAll()
-                        // 教师工作台只读班级与名册：放行教师/管理员，具体可见范围由 AcademicScopeService 按甲04 分工过滤
+                        // 教师工作台只读班级与名册：放行教师/管理员，具体可见范围由 AcademicScopeService 复用丁02 平台班级范围过滤
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/v1/academic/classes",

@@ -4,19 +4,11 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.zxcampus.academic.dto.ClassView;
 import com.zxcampus.academic.dto.RosterView;
 import com.zxcampus.academic.entity.ClassEntity;
-import com.zxcampus.academic.entity.SessionEntity;
-import com.zxcampus.academic.entity.StudentEntity;
-import com.zxcampus.academic.entity.TeacherEntity;
-import com.zxcampus.academic.entity.TeachingAssignmentEntity;
-import com.zxcampus.academic.entity.TrainingPlanEntity;
 import com.zxcampus.academic.mapper.ClassMapper;
-import com.zxcampus.academic.mapper.SessionMapper;
-import com.zxcampus.academic.mapper.StudentMapper;
-import com.zxcampus.academic.mapper.TeacherMapper;
-import com.zxcampus.academic.mapper.TeachingAssignmentMapper;
-import com.zxcampus.academic.mapper.TrainingPlanMapper;
 import com.zxcampus.common.api.ApiException;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
+import com.zxcampus.platform.service.PlatformAccessService;
+import com.zxcampus.platform.service.PlatformClassScope;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -24,35 +16,25 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * 按当前登录账号的实际分工过滤教务只读数据（甲04 分工 + 排课场次）。
- * 管理员不限制；一次操作只取当前活动角色，不拼接多角色权限，也不以班主任身份替代任课分工。
+ * 按当前登录账号的实际分工过滤教务只读数据。
+ * 范围统一复用丁02 平台班级范围（PlatformAccessService.classScope）：
+ * 管理员不限制；教师取班主任或甲04 已生效教学分工；学生取当前班级；
+ * 一次操作只取当前活动角色，不拼接多角色权限。
  */
 @Service
 public class AcademicScopeService {
 
-    private final TeacherMapper teacherMapper;
-    private final StudentMapper studentMapper;
     private final ClassMapper classMapper;
-    private final TrainingPlanMapper planMapper;
-    private final TeachingAssignmentMapper assignmentMapper;
-    private final SessionMapper sessionMapper;
     private final AcademicDirectoryService directoryService;
+    private final PlatformAccessService platformAccess;
 
     public AcademicScopeService(
-            TeacherMapper teacherMapper,
-            StudentMapper studentMapper,
             ClassMapper classMapper,
-            TrainingPlanMapper planMapper,
-            TeachingAssignmentMapper assignmentMapper,
-            SessionMapper sessionMapper,
-            AcademicDirectoryService directoryService) {
-        this.teacherMapper = teacherMapper;
-        this.studentMapper = studentMapper;
+            AcademicDirectoryService directoryService,
+            PlatformAccessService platformAccess) {
         this.classMapper = classMapper;
-        this.planMapper = planMapper;
-        this.assignmentMapper = assignmentMapper;
-        this.sessionMapper = sessionMapper;
         this.directoryService = directoryService;
+        this.platformAccess = platformAccess;
     }
 
     public List<ClassView> listVisibleClasses(PlatformUserPrincipal principal) {
@@ -82,50 +64,11 @@ public class AcademicScopeService {
 
     /** 返回当前账号可见班级 ID；null 表示 ADMIN 不限制。 */
     public Set<Long> visibleClassIds(PlatformUserPrincipal principal) {
-        if (principal == null || principal.getAccountId() == null) {
-            return Set.of();
-        }
-        List<String> roles = principal.getRoleCodes();
-        if (roles.contains("ADMIN")) {
+        PlatformClassScope scope = platformAccess.classScope(principal);
+        if (scope.allClasses()) {
             return null;
         }
-        String accountId = String.valueOf(principal.getAccountId());
-        if (roles.contains("TEACHER")) {
-            TeacherEntity teacher = teacherMapper.selectOne(Wrappers.lambdaQuery(TeacherEntity.class)
-                    .eq(TeacherEntity::getAccountId, accountId));
-            if (teacher == null || !"ACTIVE".equals(teacher.getStatus())) {
-                return Set.of();
-            }
-            Set<Long> ids = new HashSet<>();
-            assignmentMapper.selectList(Wrappers.lambdaQuery(TeachingAssignmentEntity.class)
-                            .eq(TeachingAssignmentEntity::getTeacherId, teacher.getId())
-                            .eq(TeachingAssignmentEntity::getStatus, "ACTIVE"))
-                    .forEach(assignment -> {
-                        if (assignment.getTrainingPlanId() != null) {
-                            TrainingPlanEntity plan = planMapper.selectById(assignment.getTrainingPlanId());
-                            if (plan != null && plan.getClassId() != null) {
-                                ids.add(plan.getClassId());
-                            }
-                        }
-                    });
-            sessionMapper.selectList(Wrappers.lambdaQuery(SessionEntity.class)
-                            .eq(SessionEntity::getTeacherId, teacher.getId()))
-                    .forEach(session -> {
-                        if (session.getClassId() != null) {
-                            ids.add(session.getClassId());
-                        }
-                    });
-            return ids;
-        }
-        if (roles.contains("STUDENT")) {
-            StudentEntity student = studentMapper.selectOne(Wrappers.lambdaQuery(StudentEntity.class)
-                    .eq(StudentEntity::getAccountId, accountId));
-            if (student == null || !"ACTIVE".equals(student.getStatus()) || student.getClassId() == null) {
-                return Set.of();
-            }
-            return Set.of(student.getClassId());
-        }
-        return Set.of();
+        return new HashSet<>(scope.classIds());
     }
 
     private static Long parseId(String value, String fieldName) {
