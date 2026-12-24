@@ -56,7 +56,12 @@ http.interceptors.response.use(
   (error: unknown) => {
     if (axios.isAxiosError(error)) {
       const body = error.response?.data as ApiErrorBody | undefined;
-      if (error.response?.status === 401 && typeof window !== 'undefined') {
+      // 只有会话失效才清理身份；登录时的 INVALID_CREDENTIALS 也是 401，不能误触会话失效事件。
+      if (
+        error.response?.status === 401 &&
+        body?.code === 'UNAUTHORIZED' &&
+        typeof window !== 'undefined'
+      ) {
         window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
       }
       return Promise.reject(

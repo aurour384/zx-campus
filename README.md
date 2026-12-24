@@ -94,9 +94,11 @@ cp .env.example .env          # 填写 ZX_DB_PASSWORD 与 ZX_DB_ROOT_PASSWORD，
 docker compose up -d mysql    # 本地 MySQL 监听 3307，数据存于命名卷
 
 cd backend
+# 本地演示需启用 dev profile 才会创建样例账号；Windows 先执行 $env:SPRING_PROFILES_ACTIVE='dev'
 ./mvnw.cmd spring-boot:run    # Windows；macOS/Linux 用 ./mvnw spring-boot:run
 # 启动后 GET http://127.0.0.1:8080/api/v1/health 返回 {"status":"UP"}
 # GET http://127.0.0.1:8080/api/v1/csrf 下发 XSRF-TOKEN Cookie，供变更请求携带
+# 前端 /login 可用 dev 样例账号 admin / teacher / teacher2 / student / student2（密码 Zx@12345）；正式环境不要启用 dev
 
 cd ../frontend
 npm ci
