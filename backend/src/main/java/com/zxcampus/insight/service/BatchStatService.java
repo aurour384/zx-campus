@@ -17,6 +17,7 @@ import com.zxcampus.insight.port.BatchSummary;
 import com.zxcampus.insight.port.ReceiverRecord;
 import com.zxcampus.insight.port.ReviewRecord;
 import com.zxcampus.insight.port.SubmissionRecord;
+import com.zxcampus.platform.security.PlatformUserPrincipal;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Comparator;
@@ -37,14 +38,14 @@ public class BatchStatService {
         this.queryPort = queryPort;
     }
 
-    public List<BatchSummaryView> listBatches() {
-        return queryPort.listBatches().stream()
+    public List<BatchSummaryView> listBatches(PlatformUserPrincipal principal) {
+        return queryPort.listBatches(principal).stream()
                 .map(this::toSummary)
                 .toList();
     }
 
-    public BatchStatisticsView getStatistics(String batchId) {
-        BatchRecord batch = requireBatch(batchId);
+    public BatchStatisticsView getStatistics(PlatformUserPrincipal principal, String batchId) {
+        BatchRecord batch = requireBatch(principal, batchId);
         List<ReceiverRecord> receivers = batch.receivers();
         int receivedCount = receivers.size();
 
@@ -107,14 +108,15 @@ public class BatchStatService {
         );
     }
 
-    public StudentPageView listStudents(String batchId, StudentStatus status, String keyword, int page, int pageSize) {
+    public StudentPageView listStudents(PlatformUserPrincipal principal, String batchId,
+                                        StudentStatus status, String keyword, int page, int pageSize) {
         if (page < 1) {
             throw ApiException.badRequest("VALIDATION_ERROR", "page 必须大于等于 1");
         }
         if (pageSize < 1 || pageSize > 100) {
             throw ApiException.badRequest("VALIDATION_ERROR", "pageSize 必须在 1 到 100 之间");
         }
-        BatchRecord batch = requireBatch(batchId);
+        BatchRecord batch = requireBatch(principal, batchId);
         String normalizedKeyword = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
 
         List<StudentRowView> filtered = batch.receivers().stream()
@@ -132,8 +134,8 @@ public class BatchStatService {
         return new StudentPageView(total, page, pageSize, filtered.subList(fromIndex, toIndex));
     }
 
-    public StudentDetailView getStudentDetail(String batchId, String studentId) {
-        BatchRecord batch = requireBatch(batchId);
+    public StudentDetailView getStudentDetail(PlatformUserPrincipal principal, String batchId, String studentId) {
+        BatchRecord batch = requireBatch(principal, batchId);
         ReceiverRecord receiver = batch.receivers().stream()
                 .filter(r -> r.studentId().equals(studentId))
                 .findFirst()
@@ -160,8 +162,8 @@ public class BatchStatService {
         );
     }
 
-    private BatchRecord requireBatch(String batchId) {
-        return queryPort.findBatch(batchId)
+    private BatchRecord requireBatch(PlatformUserPrincipal principal, String batchId) {
+        return queryPort.findBatch(principal, batchId)
                 .orElseThrow(() -> ApiException.notFound("BATCH_NOT_FOUND", "未找到该作业批次"));
     }
 
