@@ -40,6 +40,18 @@ const router = createRouter({
           meta: { title: '培养计划与排课' },
         },
         {
+          path: 'teaching/teacher',
+          name: 'teaching-teacher',
+          component: () => import('@/modules/teaching/views/TeachingWorkspaceView.vue'),
+          meta: { title: '授课与作业' },
+        },
+        {
+          path: 'teaching/student',
+          name: 'teaching-student',
+          component: () => import('@/modules/teaching/views/StudentAssignmentsView.vue'),
+          meta: { title: '我的课程与作业' },
+        },
+        {
           path: 'platform/accounts',
           name: 'platform-accounts',
           component: () => import('@/modules/platform/views/PlatformPlaceholderView.vue'),
@@ -50,6 +62,12 @@ const router = createRouter({
           name: 'platform-dictionaries',
           component: () => import('@/modules/platform/views/PlatformPlaceholderView.vue'),
           meta: { title: '字典与参数' },
+        },
+        {
+          path: 'insight/batch-stats',
+          name: 'insight-batch-stats',
+          component: () => import('@/modules/insight/views/BatchStatsView.vue'),
+          meta: { title: '作业批次统计' },
         },
       ],
     },

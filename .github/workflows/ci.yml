@@ -56,3 +56,33 @@ jobs:
       - name: Production build
         working-directory: frontend
         run: npm run build
+
+  # 专用 MySQL 8.4 与独立库：TeachingFlowIntegrationTest 会清空教学与样例数据后重建，不能指向开发库。
+  teaching-integration:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-password
+          MYSQL_DATABASE: zx_campus_teaching_it
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-only-password --silent"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      ZX_DB_URL: "jdbc:mysql://127.0.0.1:3306/zx_campus_teaching_it?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+      ZX_DB_USERNAME: root
+      ZX_DB_PASSWORD: ci-only-password
+      ZX_TEACHING_IT: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Teaching flow on MySQL 8.4
+        working-directory: backend
+        run: bash ./mvnw -B -Dtest=TeachingFlowIntegrationTest test

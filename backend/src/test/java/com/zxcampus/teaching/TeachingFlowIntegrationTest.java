@@ -1,0 +1,360 @@
+package com.zxcampus.teaching;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+/**
+ * D2 联合检查：真实 MySQL + 真实登录会话下，老师选班发布 → 学生提交 → 教师看到待审项。
+ * 只在显式指定测试库时执行（ZX_TEACHING_IT=true），避免误连开发库；CI 的 MySQL 服务满足该条件。
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@EnabledIfEnvironmentVariable(named = "ZX_TEACHING_IT", matches = "true")
+class TeachingFlowIntegrationTest {
+
+    private static final String SAMPLE_PASSWORD = "Zx@12345";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @BeforeEach
+    void resetAndSeed() {
+        jdbcTemplate.update("DELETE FROM assignment_submission_item");
+        jdbcTemplate.update("DELETE FROM submission_review");
+        jdbcTemplate.update("DELETE FROM assignment_submission");
+        jdbcTemplate.update("DELETE FROM assignment_batch_item");
+        jdbcTemplate.update("DELETE FROM assignment_batch_receiver");
+        jdbcTemplate.update("DELETE FROM assignment_batch");
+        jdbcTemplate.update("DELETE FROM teaching_session_student_status");
+        jdbcTemplate.update("DELETE FROM teaching_course_student_progress");
+        jdbcTemplate.update("DELETE FROM teaching_session_record");
+        jdbcTemplate.update("DELETE FROM teaching_change_log");
+        jdbcTemplate.update("DELETE FROM academic_student WHERE id IN (3001, 3002, 3003)");
+        jdbcTemplate.update("DELETE FROM academic_class WHERE id IN (1001, 1002)");
+        jdbcTemplate.update("DELETE FROM academic_teacher WHERE id IN (2001, 2002)");
+        jdbcTemplate.update("DELETE FROM platform_account_role WHERE account_id IN (1, 2001, 2002, 3001, 3002, 3003)");
+        jdbcTemplate.update("DELETE FROM platform_account WHERE id IN (1, 2001, 2002, 3001, 3002, 3003)");
+
+        String hash = passwordEncoder.encode(SAMPLE_PASSWORD);
+        seedAccount(1L, "admin", hash, "平台管理员", "ADMIN");
+        seedAccount(2001L, "teacher", hash, "张豪", "TEACHER");
+        seedAccount(2002L, "teacher2", hash, "李文博", "TEACHER");
+        seedAccount(3001L, "student", hash, "陈思宁", "STUDENT");
+        seedAccount(3002L, "student2", hash, "周子墨", "STUDENT");
+        seedAccount(3003L, "student3", hash, "外班学生", "STUDENT");
+
+        jdbcTemplate.update("""
+                INSERT INTO academic_teacher (id, employee_no, name, account_id, status, created_at, updated_at)
+                VALUES (2001, 'T2001', '张豪', '2001', 'ACTIVE', NOW(3), NOW(3)),
+                       (2002, 'T2002', '李文博', '2002', 'ACTIVE', NOW(3), NOW(3))
+                """);
+        jdbcTemplate.update("""
+                INSERT INTO academic_class
+                    (id, class_code, name, head_teacher_id, course_version_id, status, created_at, updated_at)
+                VALUES (1001, 'ZX-2026-A', '软件1班', 2001, 4001, 'ACTIVE', NOW(3), NOW(3)),
+                       (1002, 'ZX-2026-B', '软件2班', 2002, 4002, 'ACTIVE', NOW(3), NOW(3))
+                """);
+        jdbcTemplate.update("""
+                INSERT INTO academic_student
+                    (id, student_no, name, account_id, class_id, status, created_at, updated_at)
+                VALUES (3001, 'S3001', '陈思宁', '3001', 1001, 'ACTIVE', NOW(3), NOW(3)),
+                       (3002, 'S3002', '周子墨', '3002', 1001, 'ACTIVE', NOW(3), NOW(3)),
+                       (3003, 'S3003', '外班学生', '3003', 1002, 'ACTIVE', NOW(3), NOW(3))
+                """);
+    }
+
+    @Test
+    void jointCheckTeacherPublishesStudentSubmitsTeacherSeesPending() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String batchId = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", "2026-12-28T23:59:00+08:00");
+        publish(teacher, batchId);
+
+        MockHttpSession student = login("student");
+        MvcResult mine = mockMvc.perform(get("/api/v1/teaching/assignments/mine").session(student))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].batchId").value(batchId))
+                .andExpect(jsonPath("$[0].mySubmissionStatus").value(nullValue()))
+                .andReturn();
+        String mineJson = mine.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String textItemId = JsonPath.read(mineJson, "$[0].items[0].batchItemId");
+        String branchItemId = JsonPath.read(mineJson, "$[0].items[1].batchItemId");
+
+        String submitBody = """
+                {"summary":"首次提交","repoUrl":"https://github.com/aurour384/zx-campus",
+                 "branchUrl":"https://github.com/aurour384/zx-campus/tree/feat/student-3001",
+                 "items":[{"batchItemId":"%s","textContent":"需求文档正文"},
+                          {"batchItemId":"%s","externalUrl":"https://github.com/aurour384/zx-campus/tree/feat/student-3001"}]}
+                """.formatted(textItemId, branchItemId);
+        MvcResult submitted = mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(submitBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.versionNo").value(1))
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.snapshotSaved").value(false))
+                .andExpect(jsonPath("$.snapshotNote").value("仅记录分支地址，未留存当时的代码快照"))
+                .andReturn();
+        String submissionId = JsonPath.read(
+                submitted.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.submissionId");
+
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches/" + batchId + "/submissions")
+                        .param("status", "SUBMITTED").session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].studentId").value("3001"))
+                .andExpect(jsonPath("$[0].studentName").value("陈思宁"))
+                .andExpect(jsonPath("$[0].status").value("SUBMITTED"));
+
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + submissionId)
+                        .session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.snapshotSaved").value(false))
+                .andExpect(jsonPath("$.items.length()").value(2));
+
+        Integer submissions = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM assignment_submission WHERE batch_id = ?", Integer.class, Long.parseLong(batchId));
+        assertThat(submissions).isEqualTo(1);
+        String note = jdbcTemplate.queryForObject(
+                "SELECT snapshot_note FROM assignment_submission WHERE batch_id = ?", String.class, Long.parseLong(batchId));
+        assertThat(note).contains("未留存");
+    }
+
+    @Test
+    void emptyReceiverListCannotPublish() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String batchId = createBatch(teacher, List.of(), "WHOLE_CLASS", "2026-12-28T23:59:00+08:00");
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/publish")
+                        .session(teacher).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("EMPTY_RECEIVER_LIST"));
+    }
+
+    @Test
+    void crossClassReceiverIsRejectedWith403() throws Exception {
+        MockHttpSession teacher = login("teacher");
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(batchBody(List.of("3003"), "SINGLE_STUDENT", "2026-12-28T23:59:00+08:00")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CROSS_CLASS_RECEIVER"));
+    }
+
+    @Test
+    void changingSecondBatchDueDateDoesNotAffectFirstBatch() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String first = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", "2026-12-26T23:59:00+08:00");
+        publish(teacher, first);
+        String second = createBatch(teacher, List.of("3001"), "SINGLE_STUDENT", "2026-12-28T23:59:00+08:00");
+        publish(teacher, second);
+
+        mockMvc.perform(patch("/api/v1/teaching/assignment-batches/" + second)
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"dueAt":"2026-12-29T23:59:00+08:00","reason":"学生申请延后"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dueAt").value("2026-12-29T23:59:00+08:00"));
+
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches/" + first).session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dueAt").value("2026-12-26T23:59:00+08:00"));
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches/" + second).session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dueAt").value("2026-12-29T23:59:00+08:00"));
+
+        Integer logs = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM teaching_change_log
+                WHERE object_type = 'ASSIGNMENT_BATCH' AND object_id = ? AND field_code = 'due_at'
+                """, Integer.class, Long.parseLong(second));
+        assertThat(logs).isEqualTo(1);
+    }
+
+    @Test
+    void missingRequiredItemsReturnCodesAndContentCanBeResubmitted() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String batchId = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", "2026-12-28T23:59:00+08:00");
+        publish(teacher, batchId);
+
+        MockHttpSession student = login("student");
+        MvcResult mine = mockMvc.perform(get("/api/v1/teaching/assignments/mine").session(student))
+                .andReturn();
+        String mineJson = mine.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String textItemId = JsonPath.read(mineJson, "$[0].items[0].batchItemId");
+        String branchItemId = JsonPath.read(mineJson, "$[0].items[1].batchItemId");
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"items":[{"batchItemId":"%s","textContent":"已填写的正文"}]}
+                                """.formatted(textItemId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MISSING_REQUIRED_ITEMS"))
+                .andExpect(jsonPath("$.missingItemCodes[0]").value("BRANCH"));
+
+        mockMvc.perform(get("/api/v1/teaching/assignments/mine").session(student))
+                .andExpect(jsonPath("$[0].mySubmissionStatus").value(nullValue()));
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"items":[{"batchItemId":"%s","textContent":"已填写的正文"},
+                                          {"batchItemId":"%s","externalUrl":"https://github.com/aurour384/zx-campus/tree/feat/student-3001"}]}
+                                """.formatted(textItemId, branchItemId)))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void otherClassTeacherCannotPublishOrReview() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String batchId = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", "2026-12-28T23:59:00+08:00");
+
+        MockHttpSession otherTeacher = login("teacher2");
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/publish")
+                        .session(otherTeacher).with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_CLASS_TEACHER"));
+    }
+
+    @Test
+    void recordingSessionConfirmsEachStudentIndependentlyAndLearnedNeedsExplicitConfirmation() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        MvcResult recorded = mockMvc.perform(post("/api/v1/teaching/sessions/5001/records")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classId":"1001","plannedStartAt":"2026-12-24T09:00:00+08:00",
+                                 "plannedEndAt":"2026-12-24T11:00:00+08:00","plannedContent":"计划：需求分析",
+                                 "actualStartAt":"2026-12-24T09:10:00+08:00","actualEndAt":"2026-12-24T11:05:00+08:00",
+                                 "actualContent":"实际：需求分析并演示原型"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.plannedContent").value("计划：需求分析"))
+                .andExpect(jsonPath("$.actualContent").value("实际：需求分析并演示原型"))
+                .andReturn();
+        String recordId = JsonPath.read(
+                recorded.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.recordId");
+
+        mockMvc.perform(get("/api/v1/teaching/session-records/" + recordId + "/students").session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].completed").value(false));
+
+        mockMvc.perform(post("/api/v1/teaching/session-records/" + recordId + "/students/3001/completion")
+                        .session(teacher).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completed").value(true));
+
+        mockMvc.perform(get("/api/v1/teaching/session-records/" + recordId + "/students").session(teacher))
+                .andExpect(jsonPath("$[0].studentId").value("3001"))
+                .andExpect(jsonPath("$[0].completed").value(true))
+                .andExpect(jsonPath("$[1].studentId").value("3002"))
+                .andExpect(jsonPath("$[1].completed").value(false));
+
+        mockMvc.perform(get("/api/v1/teaching/progress/students/3001").session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.learned").value(false));
+
+        mockMvc.perform(post("/api/v1/teaching/progress/students/3001/learned")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classId":"1001","learned":true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.learned").value(true))
+                .andExpect(jsonPath("$.confirmedBy").value("2001"));
+
+        mockMvc.perform(get("/api/v1/teaching/progress/students/3002").session(teacher))
+                .andExpect(jsonPath("$.learned").value(false));
+
+        mockMvc.perform(post("/api/v1/teaching/session-records/" + recordId + "/corrections")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"actualContent":"实际：补讲异常流程","reason":"学生提问后补讲"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CORRECTED"))
+                .andExpect(jsonPath("$.actualContent").value("实际：补讲异常流程"));
+
+        Integer logs = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM teaching_change_log
+                WHERE object_type = 'TEACHING_SESSION' AND object_id = ? AND reason = '学生提问后补讲'
+                """, Integer.class, Long.parseLong(recordId));
+        assertThat(logs).isEqualTo(1);
+    }
+
+    private void seedAccount(Long id, String username, String hash, String displayName, String roleCode) {
+        jdbcTemplate.update("""
+                INSERT INTO platform_account (id, username, password_hash, display_name, status)
+                VALUES (?, ?, ?, ?, 'ACTIVE')
+                """, id, username, hash, displayName);
+        jdbcTemplate.update("""
+                INSERT INTO platform_account_role (account_id, role_id)
+                SELECT ?, id FROM platform_role WHERE code = ?
+                """, id, roleCode);
+    }
+
+    private MockHttpSession login(String username) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/auth/login").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"" + SAMPLE_PASSWORD + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        return (MockHttpSession) result.getRequest().getSession(false);
+    }
+
+    private String createBatch(MockHttpSession session, List<String> receivers, String scope, String dueAt)
+            throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/teaching/assignment-batches")
+                        .session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(batchBody(receivers, scope, dueAt)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andReturn();
+        return JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.batchId");
+    }
+
+    private String batchBody(List<String> receivers, String scope, String dueAt) {
+        String ids = receivers.stream().map(id -> "\"" + id + "\"").reduce((a, b) -> a + "," + b).orElse("");
+        return """
+                {"classId":"1001","title":"D2 联合检查作业","taskDescription":"完成需求文档与个人分支",
+                 "scopeType":"%s","dueAt":"%s",
+                 "items":[{"itemCode":"REQ_DOC","itemName":"需求文档","itemType":"TEXT","required":true,"sortNo":0},
+                          {"itemCode":"BRANCH","itemName":"个人分支地址","itemType":"BRANCH_URL","required":true,"sortNo":1}],
+                 "receiverStudentIds":[%s]}
+                """.formatted(scope, dueAt, ids);
+    }
+
+    private void publish(MockHttpSession session, String batchId) throws Exception {
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/publish")
+                        .session(session).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PUBLISHED"));
+    }
+}

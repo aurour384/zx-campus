@@ -1,0 +1,66 @@
+-- 乙03 / 乙04：提交版本、提交项内容与审核记录（本轮实现首次提交，审核结论在 D3 接入）。
+CREATE TABLE assignment_submission (
+    id                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '提交主键（一个版本一行）',
+    batch_id               BIGINT UNSIGNED NOT NULL COMMENT '批次编号',
+    student_id             BIGINT UNSIGNED NOT NULL COMMENT '学生编号，服务端会话取得',
+    class_id               BIGINT UNSIGNED NOT NULL COMMENT '提交时班级快照',
+    version_no             INT UNSIGNED    NOT NULL COMMENT '提交版本，从 1 起，补交追加',
+    status                 VARCHAR(16)     NOT NULL DEFAULT 'SUBMITTED' COMMENT 'SUBMITTED / RETURNED / PASSED',
+    submitted_at           DATETIME(3)     NOT NULL COMMENT '提交时间',
+    first_submission_flag  TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '1 为该生该批首次提交',
+    previous_submission_id BIGINT UNSIGNED NULL     COMMENT '被补交的上一版本',
+    summary                TEXT            NULL     COMMENT '学生提交说明',
+    repo_url               VARCHAR(500)    NULL     COMMENT '个人仓库地址',
+    branch_url             VARCHAR(500)    NULL     COMMENT '个人分支地址',
+    snapshot_saved         TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '1 已留存快照；0 时界面如实显示仅记录分支地址',
+    snapshot_note          VARCHAR(200)    NULL     COMMENT '快照说明',
+    latest_review_id       BIGINT UNSIGNED NULL     COMMENT '最新审核记录',
+    created_at             DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at             DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_batch_student_version (batch_id, student_id, version_no),
+    KEY idx_submission_batch_status (batch_id, status),
+    KEY idx_submission_student (student_id, submitted_at),
+    CONSTRAINT fk_submission_batch FOREIGN KEY (batch_id) REFERENCES assignment_batch (id),
+    CONSTRAINT fk_submission_previous FOREIGN KEY (previous_submission_id) REFERENCES assignment_submission (id),
+    CONSTRAINT ck_submission_status CHECK (status IN ('SUBMITTED', 'RETURNED', 'PASSED'))
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '作业提交版本';
+
+CREATE TABLE assignment_submission_item (
+    id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '提交项主键',
+    submission_id BIGINT UNSIGNED NOT NULL COMMENT '提交编号',
+    batch_item_id BIGINT UNSIGNED NOT NULL COMMENT '对应交付项',
+    item_type     VARCHAR(16)     NOT NULL COMMENT 'FILE / TEXT / REPO_URL / BRANCH_URL / LINK',
+    text_content  TEXT            NULL     COMMENT '文本类内容',
+    file_id       VARCHAR(64)     NULL     COMMENT '丁平台文件编号，字符串（如 "1001"）',
+    external_url  VARCHAR(500)    NULL     COMMENT '仓库或分支地址',
+    missing_flag  TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '1 表示本次未提供；必交项提交时不允许为 1',
+    sort_no       INT             NOT NULL DEFAULT 0 COMMENT '展示顺序',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_submission_item (submission_id, batch_item_id),
+    CONSTRAINT fk_submission_item_submission FOREIGN KEY (submission_id) REFERENCES assignment_submission (id),
+    CONSTRAINT fk_submission_item_batch_item FOREIGN KEY (batch_item_id) REFERENCES assignment_batch_item (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '提交的交付项内容';
+
+CREATE TABLE submission_review (
+    id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '审核记录主键',
+    submission_id    BIGINT UNSIGNED NOT NULL COMMENT '结论只作用于该版本',
+    batch_id         BIGINT UNSIGNED NOT NULL COMMENT '冗余：批次编号',
+    student_id       BIGINT UNSIGNED NOT NULL COMMENT '冗余：学生编号',
+    version_no       INT UNSIGNED    NOT NULL COMMENT '冗余：提交版本',
+    reviewer_id      BIGINT UNSIGNED NOT NULL COMMENT '审核人，必须是该批负责老师',
+    decision         VARCHAR(16)     NOT NULL COMMENT 'PASSED / RETURNED',
+    comment          TEXT            NOT NULL COMMENT '退回须写具体问题与需补齐材料；通过写评价',
+    required_fix     TEXT            NULL     COMMENT '退回时需补齐的材料',
+    round_no         INT UNSIGNED    NOT NULL DEFAULT 1 COMMENT '同一版本的第几次结论，改判递增',
+    reviewed_at      DATETIME(3)     NOT NULL COMMENT '结论时间',
+    superseded_by_id BIGINT UNSIGNED NULL     COMMENT '被改判时指向新结论，旧行不覆盖',
+    superseded_at    DATETIME(3)     NULL     COMMENT '被改判时间',
+    created_at       DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_submission_round (submission_id, round_no),
+    KEY idx_review_batch_reviewed (batch_id, reviewed_at),
+    KEY idx_review_batch_student (batch_id, student_id),
+    CONSTRAINT fk_review_submission FOREIGN KEY (submission_id) REFERENCES assignment_submission (id),
+    CONSTRAINT ck_review_decision CHECK (decision IN ('PASSED', 'RETURNED'))
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '作业审核记录';
