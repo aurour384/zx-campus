@@ -11,6 +11,7 @@ import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -62,7 +63,13 @@ public class SecurityConfig {
                                 "/api/v1/health", "/api/v1/csrf", "/api/v1/auth/login",
                                 "/error", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                         .permitAll()
-                        // D2：教务管理入口与账号/角色/菜单配置只允许当前活动角色为 ADMIN；
+                        // 教师工作台只读班级与名册：放行教师/管理员，具体可见范围由 AcademicScopeService 按甲04 分工过滤
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/academic/classes",
+                                "/api/v1/academic/classes/*/roster")
+                        .hasAnyRole("ADMIN", "TEACHER")
+                        // D2：教务管理写入口与账号/角色/菜单配置只允许当前活动角色为 ADMIN；
                         // 各业务模块的对象归属和班级范围仍由 platform 数据范围服务及业务域校验。
                         .requestMatchers(
                                 "/api/v1/academic/**",

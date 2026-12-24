@@ -289,7 +289,7 @@ public class AcademicDirectoryService {
                 entity.getPhone(), entity.getEmail(), entity.getStatus());
     }
 
-    private static ClassView toClassView(ClassEntity entity) {
+    static ClassView toClassView(ClassEntity entity) {
         return new ClassView(
                 String.valueOf(entity.getId()), entity.getClassCode(), entity.getName(),
                 entity.getHeadTeacherId() == null ? null : String.valueOf(entity.getHeadTeacherId()),
