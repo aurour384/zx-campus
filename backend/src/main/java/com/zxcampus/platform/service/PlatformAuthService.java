@@ -18,7 +18,8 @@ public class PlatformAuthService {
                 String.valueOf(principal.getAccountId()),
                 principal.getUsername(),
                 principal.getDisplayName(),
-                principal.getRoleCodes(),
-                menuService.listEnabledMenus(principal.getAccountId()));
+                principal.getAllRoleCodes(),
+                principal.getActiveRoleCode(),
+                menuService.listEnabledMenus(principal.getAccountId(), principal.getActiveRoleCode()));
     }
 }

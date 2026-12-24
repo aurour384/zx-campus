@@ -30,6 +30,7 @@ public class PlatformUserDetailsService implements UserDetailsService {
                 account.getPasswordHash(),
                 account.getDisplayName(),
                 account.getStatus(),
-                roleCodes);
+                roleCodes,
+                null);
     }
 }

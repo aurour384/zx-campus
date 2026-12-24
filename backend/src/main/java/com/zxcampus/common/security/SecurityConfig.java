@@ -55,6 +55,14 @@ public class SecurityConfig {
                                 "/api/v1/health", "/api/v1/csrf", "/api/v1/auth/login",
                                 "/error", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
                         .permitAll()
+                        // D2：教务管理入口与账号/角色/菜单配置只允许当前活动角色为 ADMIN；
+                        // 各业务模块的对象归属和班级范围仍由 platform 数据范围服务及业务域校验。
+                        .requestMatchers(
+                                "/api/v1/academic/**",
+                                "/api/v1/platform/accounts/**",
+                                "/api/v1/platform/roles/**",
+                                "/api/v1/platform/menus")
+                        .hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(jsonEntryPoint(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "未登录或会话已失效"))

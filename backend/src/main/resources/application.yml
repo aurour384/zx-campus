@@ -20,6 +20,15 @@ spring:
     locations: classpath:db/migration
   jackson:
     time-zone: Asia/Shanghai
+  servlet:
+    multipart:
+      max-file-size: 300MB
+      max-request-size: 310MB
+
+platform:
+  file:
+    # 私有文件目录，不能作为公开静态资源；生产使用持久卷并通过环境变量覆盖
+    storage-root: ${ZX_FILE_STORAGE_ROOT:./data/platform-files}
 
 mybatis-plus:
   configuration:

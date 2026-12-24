@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import com.zxcampus.platform.dto.MenuItemView;
 import com.zxcampus.platform.entity.PlatformMenu;
 import com.zxcampus.platform.mapper.PlatformAccountMapper;
+import com.zxcampus.platform.mapper.PlatformRbacMapper;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,16 +20,19 @@ class PlatformMenuServiceTest {
     @Mock
     private PlatformAccountMapper accountMapper;
 
+    @Mock
+    private PlatformRbacMapper rbacMapper;
+
     @InjectMocks
     private PlatformMenuService menuService;
 
     @Test
-    void listsEnabledMenusForAccountInRepositoryOrder() {
-        when(accountMapper.findEnabledMenusByAccountId(2L))
+    void listsEnabledMenusForActiveRoleInRepositoryOrder() {
+        when(accountMapper.findEnabledMenusByAccountAndRole(2L, "TEACHER"))
                 .thenReturn(List.of(menu(1L, null, "insight.batch-stats", "作业批次统计", "/insight/batch-stats", 10),
                         menu(2L, 1L, "platform.accounts", "账号管理", "/platform/accounts", 20)));
 
-        List<MenuItemView> menus = menuService.listEnabledMenus(2L);
+        List<MenuItemView> menus = menuService.listEnabledMenus(2L, "TEACHER");
 
         assertThat(menus).containsExactly(
                 new MenuItemView("1", null, "insight.batch-stats", "作业批次统计", "/insight/batch-stats", null, 10),
@@ -37,9 +41,9 @@ class PlatformMenuServiceTest {
 
     @Test
     void returnsEmptyWhenRoleHasNoMenu() {
-        when(accountMapper.findEnabledMenusByAccountId(3L)).thenReturn(List.of());
+        when(accountMapper.findEnabledMenusByAccountAndRole(3L, "STUDENT")).thenReturn(List.of());
 
-        assertThat(menuService.listEnabledMenus(3L)).isEmpty();
+        assertThat(menuService.listEnabledMenus(3L, "STUDENT")).isEmpty();
     }
 
     private static PlatformMenu menu(Long id, Long parentId, String code, String name, String path, int sortOrder) {

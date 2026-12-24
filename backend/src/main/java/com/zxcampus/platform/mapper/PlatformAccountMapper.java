@@ -19,6 +19,13 @@ public interface PlatformAccountMapper {
     PlatformAccount findByUsername(@Param("username") String username);
 
     @Select("""
+            SELECT id, username, password_hash, display_name, status, created_at, updated_at
+            FROM platform_account
+            WHERE id = #{accountId}
+            """)
+    PlatformAccount findById(@Param("accountId") Long accountId);
+
+    @Select("""
             SELECT r.code
             FROM platform_role r
             JOIN platform_account_role ar ON ar.role_id = r.id
@@ -37,6 +44,27 @@ public interface PlatformAccountMapper {
             ORDER BY m.sort_order, m.id
             """)
     List<PlatformMenu> findEnabledMenusByAccountId(@Param("accountId") Long accountId);
+
+    @Select("""
+            SELECT id, username, password_hash, display_name, status, created_at, updated_at
+            FROM platform_account
+            ORDER BY id
+            """)
+    List<PlatformAccount> findAllAccounts();
+
+    @Select("""
+            SELECT DISTINCT m.id, m.parent_id, m.code, m.name, m.path, m.icon, m.sort_order, m.status
+            FROM platform_menu m
+            JOIN platform_role_menu rm ON rm.menu_id = m.id
+            JOIN platform_role r ON r.id = rm.role_id
+            JOIN platform_account_role ar ON ar.role_id = r.id
+            WHERE ar.account_id = #{accountId}
+              AND r.code = #{roleCode}
+              AND m.status = 'ENABLED'
+            ORDER BY m.sort_order, m.id
+            """)
+    List<PlatformMenu> findEnabledMenusByAccountAndRole(
+            @Param("accountId") Long accountId, @Param("roleCode") String roleCode);
 
     @Insert("""
             INSERT INTO platform_account (id, username, password_hash, display_name, status)

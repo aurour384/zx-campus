@@ -1,0 +1,257 @@
+package com.zxcampus.platform.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.zxcampus.common.api.ApiException;
+import com.zxcampus.platform.dto.FileObjectView;
+import com.zxcampus.platform.dto.FileReferenceRequest;
+import com.zxcampus.platform.dto.FileReferenceView;
+import com.zxcampus.platform.entity.PlatformFileEntity;
+import com.zxcampus.platform.entity.PlatformFileReferenceEntity;
+import com.zxcampus.platform.mapper.PlatformFileMapper;
+import com.zxcampus.platform.mapper.PlatformFileReferenceMapper;
+import com.zxcampus.platform.security.PlatformUserPrincipal;
+import com.zxcampus.platform.support.PlatformFileStorage;
+import com.zxcampus.platform.support.PlatformIds;
+import com.zxcampus.platform.support.PlatformTime;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+/** 丁05（D2）：上传、私有存储、授权下载与业务引用登记。引用保护/清理规则由 D3 继续补齐。 */
+@Service
+public class PlatformFileService {
+
+    private static final Pattern PURPOSE = Pattern.compile("[A-Z][A-Z0-9_]{0,31}");
+    private static final Set<String> STUDENT_CLASS_PURPOSES = Set.of("LESSON_MATERIAL", "COURSE_MATERIAL");
+
+    private final PlatformFileMapper fileMapper;
+    private final PlatformFileReferenceMapper referenceMapper;
+    private final PlatformFileStorage storage;
+    private final PlatformAccessService accessService;
+
+    public PlatformFileService(
+            PlatformFileMapper fileMapper,
+            PlatformFileReferenceMapper referenceMapper,
+            PlatformFileStorage storage,
+            PlatformAccessService accessService) {
+        this.fileMapper = fileMapper;
+        this.referenceMapper = referenceMapper;
+        this.storage = storage;
+        this.accessService = accessService;
+    }
+
+    @Transactional
+    public FileObjectView upload(
+            PlatformUserPrincipal principal,
+            MultipartFile file,
+            String purpose,
+            String classIdText,
+            Integer versionNo) {
+        if ("VIDEO".equalsIgnoreCase(purpose)) {
+            throw ApiException.badRequest("VIDEO_REQUIRES_VIDEO_ENDPOINT", "课堂录屏请使用视频上传接口");
+        }
+        return toView(storeMedia(principal, file, purpose, classIdText, versionNo, null));
+    }
+
+    /** 通用存储入口；视频服务在完成教师/管理员校验后以 purpose=VIDEO 调用。 */
+    public PlatformFileEntity storeMedia(
+            PlatformUserPrincipal principal,
+            MultipartFile file,
+            String purpose,
+            String classIdText,
+            Integer versionNo,
+            String forcedContentType) {
+        String normalizedPurpose = purpose == null ? "" : purpose.trim().toUpperCase();
+        if (!PURPOSE.matcher(normalizedPurpose).matches()) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "purpose 必须为大写下划线枚举");
+        }
+        int normalizedVersion = versionNo == null ? 1 : versionNo;
+        if (normalizedVersion < 1) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "versionNo 必须为正整数");
+        }
+        Long classId = null;
+        if (classIdText != null && !classIdText.isBlank()) {
+            classId = PlatformIds.parse(classIdText, "classId");
+            accessService.requireClassExists(classId);
+            if (!accessService.isAdmin(principal)) {
+                accessService.requireClassAccess(principal, classId);
+            }
+        }
+        String contentType = forcedContentType != null && !forcedContentType.isBlank()
+                ? forcedContentType
+                : (file.getContentType() == null || file.getContentType().isBlank()
+                        ? "application/octet-stream"
+                        : file.getContentType());
+        PlatformFileStorage.StoredFile stored = storage.store(file);
+        PlatformFileEntity entity = new PlatformFileEntity();
+        entity.setFileName(normalizeFileName(file.getOriginalFilename()));
+        entity.setContentType(contentType);
+        entity.setSizeBytes(stored.sizeBytes());
+        entity.setPurpose(normalizedPurpose);
+        entity.setVersionNo(normalizedVersion);
+        entity.setStorageKey(stored.storageKey());
+        entity.setClassId(classId);
+        entity.setUploadedBy(principal.getAccountId());
+        entity.setUploadedAt(PlatformTime.nowUtc());
+        entity.setStatus("AVAILABLE");
+        try {
+            fileMapper.insert(entity);
+        } catch (RuntimeException ex) {
+            storage.deleteQuietly(stored.storageKey());
+            throw ex;
+        }
+        return entity;
+    }
+
+    public FileObjectView metadata(PlatformUserPrincipal principal, String fileIdText) {
+        PlatformFileEntity entity = requireFile(fileIdText);
+        requireReadable(principal, entity);
+        return toView(entity);
+    }
+
+    public List<FileObjectView> listAccessible(PlatformUserPrincipal principal) {
+        return accessibleFiles(principal).stream().map(PlatformFileService::toView).toList();
+    }
+
+    public FileDownload download(PlatformUserPrincipal principal, String fileIdText) {
+        PlatformFileEntity entity = requireFile(fileIdText);
+        requireReadable(principal, entity);
+        return new FileDownload(toView(entity), storage.resolve(entity.getStorageKey()));
+    }
+
+    @Transactional
+    public FileReferenceView registerReference(PlatformUserPrincipal principal, FileReferenceRequest request) {
+        PlatformFileEntity file = requireFile(request.fileId());
+        if (!request.versionNo().equals(file.getVersionNo())) {
+            throw ApiException.badRequest("FILE_VERSION_MISMATCH", "引用版本与文件版本不一致");
+        }
+        requireReadable(principal, file);
+        String module = request.module().trim().toLowerCase();
+        if (!Set.of("academic", "teaching", "insight", "platform").contains(module)) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "module 必须为 academic/teaching/insight/platform");
+        }
+        PlatformFileReferenceEntity reference = new PlatformFileReferenceEntity();
+        reference.setFileId(file.getId());
+        reference.setVersionNo(request.versionNo());
+        reference.setModule(module);
+        reference.setBusinessType(request.businessType().trim());
+        reference.setBusinessId(request.businessId().trim());
+        reference.setBoundBy(principal.getAccountId());
+        reference.setBoundAt(PlatformTime.nowUtc());
+        referenceMapper.insert(reference);
+        return new FileReferenceView(
+                String.valueOf(reference.getId()),
+                String.valueOf(file.getId()),
+                reference.getVersionNo(),
+                reference.getModule(),
+                reference.getBusinessType(),
+                reference.getBusinessId(),
+                String.valueOf(reference.getBoundBy()),
+                PlatformTime.toView(reference.getBoundAt()));
+    }
+
+    public PlatformFileEntity requireFile(String fileIdText) {
+        Long fileId = PlatformIds.parse(fileIdText, "fileId");
+        PlatformFileEntity entity = fileMapper.selectById(fileId);
+        if (entity == null) {
+            throw ApiException.notFound("FILE_NOT_FOUND", "未找到该文件");
+        }
+        return entity;
+    }
+
+    public boolean canRead(PlatformUserPrincipal principal, PlatformFileEntity entity) {
+        if (principal == null) {
+            return false;
+        }
+        if (accessService.isAdmin(principal)) {
+            return true;
+        }
+        if (principal.getAccountId().equals(entity.getUploadedBy())) {
+            return true;
+        }
+        if (entity.getClassId() == null) {
+            return false;
+        }
+        PlatformClassScope scope = accessService.classScope(principal);
+        if (!scope.covers(entity.getClassId())) {
+            return false;
+        }
+        if (accessService.isTeacher(principal)) {
+            return true;
+        }
+        return accessService.isStudent(principal) && STUDENT_CLASS_PURPOSES.contains(entity.getPurpose());
+    }
+
+    private void requireReadable(PlatformUserPrincipal principal, PlatformFileEntity entity) {
+        if (!canRead(principal, entity)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FILE_ACCESS_DENIED", "无权访问该文件");
+        }
+    }
+
+    /** 返回当前身份可访问的文件：自己的上传，以及教师/学生班级范围内的文件。 */
+    public List<PlatformFileEntity> accessibleFiles(PlatformUserPrincipal principal) {
+        if (accessService.isAdmin(principal)) {
+            return fileMapper.selectList(Wrappers.lambdaQuery(PlatformFileEntity.class)
+                    .orderByDesc(PlatformFileEntity::getUploadedAt)
+                    .orderByDesc(PlatformFileEntity::getId));
+        }
+        Long accountId = principal.getAccountId();
+        PlatformClassScope scope = accessService.classScope(principal);
+        LambdaQueryWrapper<PlatformFileEntity> query = Wrappers.lambdaQuery();
+        if (accessService.isTeacher(principal)) {
+            query.and(wrapper -> {
+                wrapper.eq(PlatformFileEntity::getUploadedBy, accountId);
+                if (!scope.classIds().isEmpty()) {
+                    wrapper.or(inner -> inner.in(PlatformFileEntity::getClassId, scope.classIds()));
+                }
+            });
+        } else if (accessService.isStudent(principal) && !scope.classIds().isEmpty()) {
+            query.and(wrapper -> {
+                wrapper.eq(PlatformFileEntity::getUploadedBy, accountId);
+                wrapper.or(inner -> inner
+                        .in(PlatformFileEntity::getClassId, scope.classIds())
+                        .in(PlatformFileEntity::getPurpose, STUDENT_CLASS_PURPOSES));
+            });
+        } else {
+            query.eq(PlatformFileEntity::getUploadedBy, accountId);
+        }
+        query.orderByDesc(PlatformFileEntity::getUploadedAt).orderByDesc(PlatformFileEntity::getId);
+        return fileMapper.selectList(query);
+    }
+
+    private static String normalizeFileName(String rawName) {
+        String name = rawName == null ? "" : rawName.replace('\\', '/');
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        name = name.trim();
+        if (name.isEmpty()) {
+            name = "file";
+        }
+        return name.length() > 255 ? name.substring(0, 255) : name;
+    }
+
+    public static FileObjectView toView(PlatformFileEntity entity) {
+        return new FileObjectView(
+                String.valueOf(entity.getId()),
+                entity.getFileName(),
+                entity.getContentType(),
+                entity.getSizeBytes() == null ? 0 : entity.getSizeBytes(),
+                entity.getPurpose(),
+                entity.getVersionNo() == null ? 1 : entity.getVersionNo(),
+                entity.getClassId() == null ? null : String.valueOf(entity.getClassId()),
+                String.valueOf(entity.getUploadedBy()),
+                PlatformTime.toView(entity.getUploadedAt()),
+                entity.getStatus());
+    }
+
+    public record FileDownload(FileObjectView metadata, Path path) {
+    }
+}
