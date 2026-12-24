@@ -40,6 +40,12 @@ const router = createRouter({
           meta: { title: '培养计划与排课' },
         },
         {
+          path: 'academic/resources',
+          name: 'academic-resources',
+          component: () => import('@/modules/academic/views/ResourceDeliveryView.vue'),
+          meta: { title: '项目库与资源下发' },
+        },
+        {
           path: 'teaching/teacher',
           name: 'teaching-teacher',
           component: () => import('@/modules/teaching/views/TeachingWorkspaceView.vue'),
