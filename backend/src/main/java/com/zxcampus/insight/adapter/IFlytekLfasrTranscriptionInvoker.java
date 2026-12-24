@@ -7,6 +7,7 @@ import com.zxcampus.insight.port.RecordingAudio;
 import com.zxcampus.insight.port.RecordingAudioPort;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -27,6 +28,7 @@ public class IFlytekLfasrTranscriptionInvoker implements AiCapabilityPort {
     private final LfasrClient lfasrClient;
     private final RecordingAudioPort audioPort;
 
+    @Autowired
     public IFlytekLfasrTranscriptionInvoker(
             SampleAiCapabilityInvoker sampleInvoker, LfasrClient lfasrClient,
             ObjectProvider<RecordingAudioPort> audioPortProvider) {
