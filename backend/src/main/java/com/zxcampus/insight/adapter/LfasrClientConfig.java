@@ -21,8 +21,9 @@ public class LfasrClientConfig {
             throw new IllegalStateException(
                     "已启用讯飞语音转写，但未配置 zx.insight.lfasr.app-id / zx.insight.lfasr.secret-key");
         }
-        RestClient restClient = RestClient.builder().baseUrl(properties.baseUrl()).build();
-        return new LfasrClient(properties.appId(), properties.secretKey(), properties.domain(),
-                new RestClientLfasrTransport(restClient), properties.pollInterval(), properties.maxPollAttempts());
+        RestClient restClient = RestClient.builder().build();
+        return new LfasrClient(properties.appId(), properties.secretKey(),
+                new RestClientLfasrTransport(restClient, properties.baseUrl()),
+                properties.pollInterval(), properties.maxPollAttempts());
     }
 }

@@ -10,62 +10,48 @@ import java.util.Map;
 final class FakeLfasrTransport implements LfasrTransport {
 
     final List<String> paths = new ArrayList<>();
-    final List<Map<String, String>> forms = new ArrayList<>();
-    final List<String> fileNames = new ArrayList<>();
-    final List<byte[]> uploadedSlices = new ArrayList<>();
-    final Deque<LfasrClient.ApiResponse> progressResponses = new ArrayDeque<>();
+    final List<Map<String, String>> queries = new ArrayList<>();
+    final List<byte[]> uploads = new ArrayList<>();
+    final Deque<LfasrClient.ApiResponse> resultResponses = new ArrayDeque<>();
 
-    LfasrClient.ApiResponse prepareResponse = ok("task-01");
-    LfasrClient.ApiResponse mergeResponse = ok("{\"desc\":\"任务创建成功\",\"status\":0}");
-    LfasrClient.ApiResponse resultResponse = ok("[{\"onebest\":\"第一句。\"}]");
+    LfasrClient.ApiResponse uploadResponse = new LfasrClient.ApiResponse(
+            "000000", "success", new LfasrClient.Content("order-01", 10, null, null));
+    LfasrClient.ApiResponse resultResponse = FakeLfasrTransport.result(4, null, "{\"lattice\":[]}");
 
-    static LfasrClient.ApiResponse ok(String data) {
-        return new LfasrClient.ApiResponse(0, 0, null, data);
+    static LfasrClient.ApiResponse ok(LfasrClient.Content content) {
+        return new LfasrClient.ApiResponse("000000", "success", content);
     }
 
-    static LfasrClient.ApiResponse fail(int errNo, String failed) {
-        return new LfasrClient.ApiResponse(-1, errNo, failed, null);
+    static LfasrClient.ApiResponse fail(String code, String descInfo) {
+        return new LfasrClient.ApiResponse(code, descInfo, null);
     }
 
-    @Override
-    public LfasrClient.ApiResponse postForm(String path, Map<String, String> params) {
-        record(path, params);
-        return switch (path) {
-            case "/prepare" -> prepareResponse;
-            case "/merge" -> mergeResponse;
-            case "/getProgress" -> progressResponses.size() > 1
-                    ? progressResponses.poll()
-                    : progressResponses.peek();
-            case "/getResult" -> resultResponse;
-            default -> throw new IllegalStateException("未预期的讯飞接口路径：" + path);
-        };
+    static LfasrClient.ApiResponse result(int status, Integer failType, String orderResult) {
+        return ok(new LfasrClient.Content(null, null, new LfasrClient.OrderInfo(status, failType), orderResult));
     }
 
     @Override
-    public LfasrClient.ApiResponse postMultipart(
-            String path, Map<String, String> params, String fileName, byte[] content) {
-        record(path, params);
-        fileNames.add(fileName);
-        uploadedSlices.add(content);
-        return ok(null);
+    public LfasrClient.ApiResponse upload(String path, Map<String, String> queryParams, byte[] content) {
+        record(path, queryParams);
+        uploads.add(content);
+        return uploadResponse;
     }
 
-    List<String> sliceIds() {
-        List<String> ids = new ArrayList<>();
-        for (int i = 0; i < paths.size(); i++) {
-            if ("/upload".equals(paths.get(i))) {
-                ids.add(forms.get(i).get("slice_id"));
-            }
+    @Override
+    public LfasrClient.ApiResponse getResult(String path, Map<String, String> queryParams) {
+        record(path, queryParams);
+        if (resultResponses.isEmpty()) {
+            return resultResponse;
         }
-        return ids;
+        return resultResponses.size() > 1 ? resultResponses.poll() : resultResponses.peek();
     }
 
     long count(String path) {
         return paths.stream().filter(path::equals).count();
     }
 
-    private void record(String path, Map<String, String> params) {
+    private void record(String path, Map<String, String> queryParams) {
         paths.add(path);
-        forms.add(new LinkedHashMap<>(params));
+        queries.add(new LinkedHashMap<>(queryParams));
     }
 }

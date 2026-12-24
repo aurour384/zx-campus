@@ -3,10 +3,14 @@ package com.zxcampus.insight.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -20,7 +24,7 @@ class LfasrClientTest {
 
     private final FakeLfasrTransport transport = new FakeLfasrTransport();
     private final LfasrClient client = new LfasrClient(
-            APP_ID, SECRET_KEY, "edu", transport, Duration.ZERO, 3, 4,
+            APP_ID, SECRET_KEY, transport, Duration.ZERO, 3,
             new ObjectMapper(), Clock.fixed(Instant.ofEpochSecond(TS), ZoneOffset.UTC));
 
     @Test
@@ -29,77 +33,88 @@ class LfasrClientTest {
     }
 
     @Test
-    void transcribeSlicesUploadsPollsAndJoinsSentences() {
-        transport.progressResponses.add(FakeLfasrTransport.ok("{\"desc\":\"音频转写中\",\"status\":3}"));
-        transport.progressResponses.add(FakeLfasrTransport.ok("{\"desc\":\"转写结果上传完成\",\"status\":9}"));
-        transport.resultResponse = FakeLfasrTransport.ok(
-                "[{\"bg\":\"0\",\"ed\":\"1000\",\"onebest\":\"第一句。\",\"speaker\":\"0\"},"
-                        + "{\"bg\":\"1000\",\"ed\":\"2000\",\"onebest\":\"第二句。\",\"speaker\":\"0\"}]");
+    void transcribeUploadsPollsAndJoinsSentences() {
+        transport.resultResponses.add(FakeLfasrTransport.result(3, null, null));
+        transport.resultResponses.add(FakeLfasrTransport.result(4, null, orderResult("第一句。", "第二句。")));
 
         String transcript = client.transcribe("lesson.mp3", new byte[10]);
 
         assertThat(transcript).isEqualTo("第一句。\n第二句。");
-        assertThat(transport.paths).containsExactly(
-                "/prepare", "/upload", "/upload", "/upload", "/merge",
-                "/getProgress", "/getProgress", "/getResult");
-        assertThat(transport.sliceIds()).containsExactly("aaaaaaaaaa", "aaaaaaaaab", "aaaaaaaaac");
-        assertThat(transport.uploadedSlices.stream().map(bytes -> bytes.length).toList())
-                .containsExactly(4, 4, 2);
-        assertThat(transport.fileNames).containsExactly("slice-aaaaaaaaaa", "slice-aaaaaaaaab", "slice-aaaaaaaaac");
+        assertThat(transport.paths).containsExactly("/upload", "/getResult", "/getResult");
+        assertThat(transport.uploads).hasSize(1);
+        assertThat(transport.uploads.get(0)).hasSize(10);
 
-        Map<String, String> prepare = transport.forms.get(0);
-        assertThat(prepare)
-                .containsEntry("app_id", APP_ID)
+        assertThat(transport.queries.get(0))
+                .containsEntry("appId", APP_ID)
                 .containsEntry("ts", String.valueOf(TS))
                 .containsEntry("signa", EXPECTED_SIGNA)
-                .containsEntry("file_name", "lesson.mp3")
-                .containsEntry("file_len", "10")
-                .containsEntry("slice_num", "3")
-                .containsEntry("lfasr_type", "0")
-                .containsEntry("pd", "edu")
-                .containsEntry("language", "cn");
-        assertThat(transport.forms)
-                .allSatisfy(form -> assertThat(form)
-                        .containsEntry("app_id", APP_ID)
+                .containsEntry("fileName", "lesson.mp3")
+                .containsEntry("fileSize", "10")
+                .containsEntry("duration", String.valueOf(LfasrClient.DEFAULT_DURATION_SECONDS))
+                .containsEntry("audioMode", "fileStream");
+        assertThat(transport.queries)
+                .allSatisfy(query -> assertThat(query)
+                        .containsEntry("appId", APP_ID)
                         .containsEntry("ts", String.valueOf(TS))
                         .containsEntry("signa", EXPECTED_SIGNA));
-        for (int i = 1; i < transport.forms.size(); i++) {
-            assertThat(transport.forms.get(i)).containsEntry("task_id", "task-01");
+        for (int i = 1; i < transport.queries.size(); i++) {
+            assertThat(transport.queries.get(i))
+                    .containsEntry("orderId", "order-01")
+                    .containsEntry("resultType", "transfer");
         }
     }
 
     @Test
-    void prepareFailureThrowsLfasrExceptionWithErrNo() {
-        transport.prepareResponse = FakeLfasrTransport.fail(26601, "非法应用信息");
+    void wavDurationIsSentInUploadParams() {
+        transport.resultResponses.add(FakeLfasrTransport.result(4, null, orderResult("好的。")));
 
-        assertThatThrownBy(() -> client.transcribe("lesson.mp3", new byte[4]))
-                .isInstanceOf(LfasrException.class)
-                .hasMessage("非法应用信息")
-                .satisfies(ex -> assertThat(((LfasrException) ex).errNo()).isEqualTo(26601));
-        assertThat(transport.paths).containsExactly("/prepare");
+        client.transcribe("lesson.wav", wav(32000, 16000));
+
+        assertThat(transport.queries.get(0))
+                .containsEntry("duration", "2")
+                .containsEntry("fileSize", String.valueOf(44 + 32000));
     }
 
     @Test
-    void failedProgressStopsPollingImmediately() {
-        transport.progressResponses.add(FakeLfasrTransport.ok("{\"desc\":\"音频格式转换失败\",\"status\":-1}"));
+    void uploadFailureThrowsLfasrExceptionWithErrNo() {
+        transport.uploadResponse = FakeLfasrTransport.fail("26625", "预处理服务时长不足");
+
+        assertThatThrownBy(() -> client.transcribe("lesson.mp3", new byte[4]))
+                .isInstanceOf(LfasrException.class)
+                .hasMessage("预处理服务时长不足")
+                .satisfies(ex -> assertThat(((LfasrException) ex).errNo()).isEqualTo(26625));
+        assertThat(transport.paths).containsExactly("/upload");
+    }
+
+    @Test
+    void failedStatusStopsPollingImmediately() {
+        transport.resultResponses.add(FakeLfasrTransport.result(-1, 3, null));
 
         assertThatThrownBy(() -> client.transcribe("lesson.mp3", new byte[4]))
                 .isInstanceOf(LfasrException.class)
                 .hasMessageContaining("语音转写任务失败")
-                .hasMessageContaining("音频格式转换失败");
-        assertThat(transport.count("/getProgress")).isEqualTo(1);
-        assertThat(transport.count("/getResult")).isZero();
+                .hasMessageContaining("failType=3");
+        assertThat(transport.count("/getResult")).isEqualTo(1);
     }
 
     @Test
     void pollTimeoutFailsAfterMaxPollAttempts() {
-        transport.progressResponses.add(FakeLfasrTransport.ok("{\"desc\":\"音频转写中\",\"status\":3}"));
+        transport.resultResponses.add(FakeLfasrTransport.result(3, null, null));
 
         assertThatThrownBy(() -> client.transcribe("lesson.mp3", new byte[4]))
                 .isInstanceOf(LfasrException.class)
                 .hasMessageContaining("超时");
-        assertThat(transport.count("/getProgress")).isEqualTo(3);
-        assertThat(transport.count("/getResult")).isZero();
+        assertThat(transport.count("/getResult")).isEqualTo(3);
+    }
+
+    @Test
+    void uploadWithoutOrderIdIsRejected() {
+        transport.uploadResponse = FakeLfasrTransport.ok(new LfasrClient.Content(" ", null, null, null));
+
+        assertThatThrownBy(() -> client.transcribe("lesson.mp3", new byte[4]))
+                .isInstanceOf(LfasrException.class)
+                .hasMessageContaining("orderId");
+        assertThat(transport.paths).containsExactly("/upload");
     }
 
     @Test
@@ -107,5 +122,48 @@ class LfasrClientTest {
         assertThatThrownBy(() -> client.transcribe("lesson.mp3", new byte[0]))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(transport.paths).isEmpty();
+    }
+
+    private static String orderResult(String... lines) {
+        ObjectMapper mapper = new ObjectMapper();
+        List<Map<String, Object>> lattice = new ArrayList<>();
+        for (String line : lines) {
+            Map<String, Object> words = new LinkedHashMap<>();
+            words.put("cw", List.of(Map.of("w", line)));
+            Map<String, Object> ws = new LinkedHashMap<>();
+            ws.put("ws", List.of(words));
+            Map<String, Object> rt = new LinkedHashMap<>();
+            rt.put("rt", List.of(ws));
+            Map<String, Object> st = new LinkedHashMap<>();
+            st.put("st", rt);
+            Map<String, Object> latticeItem = new LinkedHashMap<>();
+            latticeItem.put("json_1best", mapper.writeValueAsString(st));
+            lattice.add(latticeItem);
+        }
+        return mapper.writeValueAsString(Map.of("lattice", lattice));
+    }
+
+    private static byte[] wav(int dataSize, int byteRate) {
+        byte[] audio = new byte[44 + dataSize];
+        System.arraycopy("RIFF".getBytes(StandardCharsets.US_ASCII), 0, audio, 0, 4);
+        System.arraycopy("WAVE".getBytes(StandardCharsets.US_ASCII), 0, audio, 8, 4);
+        System.arraycopy("fmt ".getBytes(StandardCharsets.US_ASCII), 0, audio, 12, 4);
+        writeLe(audio, 16, 16);
+        writeLe(audio, 20, 1);
+        writeLe(audio, 22, 1);
+        writeLe(audio, 24, 8000);
+        writeLe(audio, 28, byteRate);
+        writeLe(audio, 32, 2);
+        writeLe(audio, 34, 16);
+        System.arraycopy("data".getBytes(StandardCharsets.US_ASCII), 0, audio, 36, 4);
+        writeLe(audio, 40, dataSize);
+        return audio;
+    }
+
+    private static void writeLe(byte[] target, int offset, int value) {
+        target[offset] = (byte) (value & 0xFF);
+        target[offset + 1] = (byte) ((value >> 8) & 0xFF);
+        target[offset + 2] = (byte) ((value >> 16) & 0xFF);
+        target[offset + 3] = (byte) ((value >> 24) & 0xFF);
     }
 }
