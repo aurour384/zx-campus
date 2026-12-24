@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 
 @ExtendWith(MockitoExtension.class)
@@ -121,7 +122,7 @@ class AcademicScheduleServiceTest {
         when(classMapper.selectById(1001L)).thenReturn(new ClassEntity());
         when(versionMapper.selectById(4002L)).thenReturn(publishedVersion(4002L));
         TrainingPlanEntity oldPlan = plan(7L, 1001L, 4001L);
-        when(planMapper.selectOne(any())).thenReturn(oldPlan);
+        when(planMapper.selectOne(any())).thenReturn(oldPlan, null);
         when(planMapper.insert(any(TrainingPlanEntity.class))).thenReturn(1);
 
         TrainingPlanView view = service.createTrainingPlan(new TrainingPlanRequest("1001", "4002", "新版计划"));
@@ -156,6 +157,57 @@ class AcademicScheduleServiceTest {
         assertThatThrownBy(() -> service.assignTeacher(new TeacherAssignmentRequest("1", "10", "2001")))
                 .isInstanceOf(ApiException.class)
                 .satisfies(ex -> assertThat(ex.getMessage()).contains("在职"));
+    }
+
+    @Test
+    void unreviewedAiLessonCannotBeAssignedOrScheduled() {
+        CourseOutlineItemEntity unreviewed = lesson(10L, 4001L);
+        unreviewed.setAiReviewed(false);
+        when(planMapper.selectById(1L)).thenReturn(plan(1L, 1001L, 4001L));
+        when(itemMapper.selectById(10L)).thenReturn(unreviewed);
+
+        assertThatThrownBy(() -> service.assignTeacher(new TeacherAssignmentRequest("1", "10", "2001")))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(ex.getMessage()).contains("未核对 AI 课题"));
+        assertThatThrownBy(() -> service.createSession(sessionRequest(LocalTime.of(9, 0), LocalTime.of(10, 0))))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(ex.getMessage()).contains("未核对 AI 课题"));
+        verify(sessionMapper, never()).insert(any(SessionEntity.class));
+    }
+
+    @Test
+    void switchingBackToArchivedVersionRestoresSamePlan() {
+        when(classMapper.selectById(1001L)).thenReturn(new ClassEntity());
+        when(versionMapper.selectById(4001L)).thenReturn(publishedVersion(4001L));
+        TrainingPlanEntity active = plan(8L, 1001L, 4002L);
+        TrainingPlanEntity archivedOriginal = plan(7L, 1001L, 4001L);
+        archivedOriginal.setStatus("ARCHIVED");
+        when(planMapper.selectOne(any())).thenReturn(active, archivedOriginal);
+
+        TrainingPlanView view = service.createTrainingPlan(new TrainingPlanRequest("1001", "4001", "恢复旧版计划"));
+
+        assertThat("ARCHIVED").isEqualTo(active.getStatus());
+        assertThat(view.trainingPlanId()).isEqualTo("7");
+        assertThat(view.status()).isEqualTo("ACTIVE");
+        assertThat(view.courseVersionId()).isEqualTo("4001");
+        verify(planMapper, never()).insert(any(TrainingPlanEntity.class));
+    }
+
+    @Test
+    void foreignKeyErrorIsNotReportedAsSessionConflict() {
+        when(planMapper.selectById(1L)).thenReturn(plan(1L, 1001L, 4001L));
+        when(itemMapper.selectById(10L)).thenReturn(lesson(10L, 4001L));
+        when(assignmentMapper.selectCount(any())).thenReturn(1L);
+        when(sessionMapper.selectList(any())).thenReturn(List.of());
+        when(sessionMapper.insert(any(SessionEntity.class))).thenThrow(
+                new DataIntegrityViolationException("fk error", new java.sql.SQLException("fk", "23000", 1452)));
+
+        assertThatThrownBy(() -> service.createSession(sessionRequest(LocalTime.of(9, 0), LocalTime.of(10, 0))))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(((ApiException) ex).getCode()).isEqualTo("VALIDATION_ERROR");
+                });
     }
 
     private static SessionRequest sessionRequest(LocalTime start, LocalTime end) {

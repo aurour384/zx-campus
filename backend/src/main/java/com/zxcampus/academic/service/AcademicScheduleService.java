@@ -74,19 +74,30 @@ public class AcademicScheduleService {
         if (!"PUBLISHED".equals(version.getStatus())) {
             throw ApiException.badRequest("VALIDATION_ERROR", "课程版本尚未整稿发布，不能绑定培养计划");
         }
-        TrainingPlanEntity existing = planMapper.selectOne(Wrappers.lambdaQuery(TrainingPlanEntity.class)
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        TrainingPlanEntity active = planMapper.selectOne(Wrappers.lambdaQuery(TrainingPlanEntity.class)
                 .eq(TrainingPlanEntity::getClassId, classId)
                 .eq(TrainingPlanEntity::getStatus, "ACTIVE"));
-        if (existing != null) {
-            if (versionId.equals(existing.getCourseVersionId())) {
-                throw conflict("DUPLICATE_TRAINING_PLAN", "该班级已绑定此课程版本");
-            }
-            // 换版只归档旧计划，不改写旧场次与旧授课记录
-            existing.setStatus("ARCHIVED");
-            existing.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
-            planMapper.updateById(existing);
+        if (active != null && versionId.equals(active.getCourseVersionId())) {
+            throw conflict("DUPLICATE_TRAINING_PLAN", "该班级已绑定此课程版本");
         }
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        TrainingPlanEntity archivedSameVersion = planMapper.selectOne(Wrappers.lambdaQuery(TrainingPlanEntity.class)
+                .eq(TrainingPlanEntity::getClassId, classId)
+                .eq(TrainingPlanEntity::getCourseVersionId, versionId)
+                .eq(TrainingPlanEntity::getStatus, "ARCHIVED"));
+        // 换版只归档旧计划，不改写旧场次与旧授课记录；回退旧版时恢复原计划行（保留原 ID 与历史引用）
+        if (active != null) {
+            active.setStatus("ARCHIVED");
+            active.setUpdatedAt(now);
+            planMapper.updateById(active);
+        }
+        if (archivedSameVersion != null) {
+            archivedSameVersion.setName(request.name().trim());
+            archivedSameVersion.setStatus("ACTIVE");
+            archivedSameVersion.setUpdatedAt(now);
+            planMapper.updateById(archivedSameVersion);
+            return toPlanView(archivedSameVersion);
+        }
         TrainingPlanEntity entity = new TrainingPlanEntity();
         entity.setClassId(classId);
         entity.setCourseVersionId(versionId);
@@ -97,6 +108,9 @@ public class AcademicScheduleService {
         try {
             planMapper.insert(entity);
         } catch (DataIntegrityViolationException ex) {
+            if (isForeignKeyError(ex)) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "培养计划引用的班级或课程版本不存在");
+            }
             throw conflict("DUPLICATE_TRAINING_PLAN", "该班级已绑定此课程版本");
         }
         return toPlanView(entity);
@@ -120,8 +134,8 @@ public class AcademicScheduleService {
         }
         CourseOutlineItemEntity item = requireItem(parseId(request.outlineItemId(), "outlineItemId"));
         if (!plan.getCourseVersionId().equals(item.getCourseVersionId())
-                || !"LESSON".equals(item.getLevel()) || !"ACTIVE".equals(item.getStatus())) {
-            throw ApiException.badRequest("VALIDATION_ERROR", "只能在该计划版本内分工到有效课题");
+                || !"LESSON".equals(item.getLevel()) || !AcademicCourseService.isEligible(item)) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "只能在该计划版本内分工到已发布的有效课题（停用及未核对 AI 课题不可分工）");
         }
         TeacherEntity teacher = requireTeacher(parseId(request.teacherId(), "teacherId"));
         if (!"ACTIVE".equals(teacher.getStatus())) {
@@ -145,6 +159,9 @@ public class AcademicScheduleService {
         try {
             assignmentMapper.insert(entity);
         } catch (DataIntegrityViolationException ex) {
+            if (isForeignKeyError(ex)) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "教师分工引用的计划、课题或教师不存在");
+            }
             throw conflict("DUPLICATE_ASSIGNMENT", "该课题已分配到此教师");
         }
         return toAssignmentView(entity);
@@ -173,8 +190,8 @@ public class AcademicScheduleService {
         }
         CourseOutlineItemEntity item = requireItem(parseId(request.outlineItemId(), "outlineItemId"));
         if (!plan.getCourseVersionId().equals(item.getCourseVersionId())
-                || !"LESSON".equals(item.getLevel())) {
-            throw ApiException.badRequest("VALIDATION_ERROR", "只能为计划版本内的课题排课");
+                || !"LESSON".equals(item.getLevel()) || !AcademicCourseService.isEligible(item)) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "只能为计划版本内已发布的有效课题排课（停用及未核对 AI 课题不可排课）");
         }
         Long teacherId = parseId(request.teacherId(), "teacherId");
         if (teacherId == null) {
@@ -206,6 +223,9 @@ public class AcademicScheduleService {
         try {
             sessionMapper.insert(entity);
         } catch (DataIntegrityViolationException ex) {
+            if (isForeignKeyError(ex)) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "排课引用的计划、课题、教师或班级不存在");
+            }
             throw conflict("SESSION_CONFLICT", "排课冲突：同日时段重叠且班级、教师或教室相同");
         }
         return toSessionView(entity);
@@ -254,6 +274,10 @@ public class AcademicScheduleService {
         return toSessionView(entity);
     }
 
+    /**
+     * 先查后插在极端并发下仍有竞态窗口（MySQL 8.0/8.4 无 exclusion constraint 可直接约束时间区间重叠），
+     * 若 D3 联调出现并发排课，可在同一事务内按班级/教师/教室行加悲观锁串行化；当前唯一键与外键异常已分别映射。
+     */
     private void ensureNoConflict(Long classId, Long teacherId, String classroom, LocalDate date,
             LocalTime startTime, LocalTime endTime, Long excludeSessionId) {
         List<SessionEntity> candidates = sessionMapper.selectList(Wrappers.lambdaQuery(SessionEntity.class)
@@ -348,6 +372,15 @@ public class AcademicScheduleService {
         } catch (NumberFormatException ex) {
             throw ApiException.badRequest("VALIDATION_ERROR", fieldName + " 必须为数字");
         }
+    }
+
+    private static boolean isForeignKeyError(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sqlEx && sqlEx.getErrorCode() == 1452) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static ApiException conflict(String code, String message) {

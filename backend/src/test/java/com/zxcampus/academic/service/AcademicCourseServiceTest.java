@@ -114,6 +114,31 @@ class AcademicCourseServiceTest {
         assertThat(view.status()).isEqualTo("DRAFT");
     }
 
+    @Test
+    void listOutlineItemsReturnsParentBeforeChildEvenWhenChildSortOrderIsSmaller() {
+        when(versionMapper.selectById(4001L)).thenReturn(draftVersion());
+        // 模拟排序值：子项 1 排在父项 9 之前，返回时仍应父先于子
+        when(itemMapper.selectList(any())).thenReturn(List.of(
+                childWithSort(5L, 1L, "课题一", 1),
+                parentWithSort(1L, "阶段一", 9)));
+
+        var items = service.listOutlineItems("4001");
+
+        assertThat(items).extracting("itemId").containsExactly("1", "5");
+    }
+
+    private static CourseOutlineItemEntity parentWithSort(Long id, String name, int sortOrder) {
+        CourseOutlineItemEntity entity = item(id, 4001L, null, "STAGE", name);
+        entity.setSortOrder(sortOrder);
+        return entity;
+    }
+
+    private static CourseOutlineItemEntity childWithSort(Long id, Long parentId, String name, int sortOrder) {
+        CourseOutlineItemEntity entity = lesson(id, 4001L, parentId, name, 6, true);
+        entity.setSortOrder(sortOrder);
+        return entity;
+    }
+
     private static CourseVersionEntity draftVersion() {
         CourseVersionEntity entity = new CourseVersionEntity();
         entity.setId(4001L);

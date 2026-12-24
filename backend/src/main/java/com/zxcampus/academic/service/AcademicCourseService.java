@@ -14,6 +14,7 @@ import com.zxcampus.common.api.ApiException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -121,13 +122,41 @@ public class AcademicCourseService {
     public List<OutlineItemView> listOutlineItems(String courseVersionId) {
         Long versionId = parseId(courseVersionId, "courseVersionId");
         requireVersion(versionId);
-        return itemMapper.selectList(Wrappers.lambdaQuery(CourseOutlineItemEntity.class)
-                        .eq(CourseOutlineItemEntity::getCourseVersionId, versionId)
-                        .orderByAsc(CourseOutlineItemEntity::getSortOrder)
-                        .orderByAsc(CourseOutlineItemEntity::getId))
-                .stream()
-                .map(AcademicCourseService::toItemView)
-                .toList();
+        List<CourseOutlineItemEntity> all = itemMapper.selectList(Wrappers.lambdaQuery(CourseOutlineItemEntity.class)
+                .eq(CourseOutlineItemEntity::getCourseVersionId, versionId)
+                .orderByAsc(CourseOutlineItemEntity::getSortOrder)
+                .orderByAsc(CourseOutlineItemEntity::getId));
+        // 按四级目录树前序输出：父项一定先于子项，同级仍按 sort_order、id 排序
+        Map<Long, List<CourseOutlineItemEntity>> childrenByParent = new java.util.LinkedHashMap<>();
+        List<CourseOutlineItemEntity> roots = new java.util.ArrayList<>();
+        for (CourseOutlineItemEntity item : all) {
+            if (item.getParentId() == null) {
+                roots.add(item);
+            } else {
+                childrenByParent.computeIfAbsent(item.getParentId(), key -> new java.util.ArrayList<>()).add(item);
+            }
+        }
+        List<CourseOutlineItemEntity> ordered = new java.util.ArrayList<>();
+        Set<Long> visited = new java.util.HashSet<>();
+        appendPreOrder(roots, childrenByParent, ordered, visited);
+        for (CourseOutlineItemEntity item : all) {
+            if (visited.add(item.getId())) {
+                ordered.add(item);
+            }
+        }
+        return ordered.stream().map(AcademicCourseService::toItemView).toList();
+    }
+
+    private static void appendPreOrder(List<CourseOutlineItemEntity> nodes,
+            Map<Long, List<CourseOutlineItemEntity>> childrenByParent,
+            List<CourseOutlineItemEntity> ordered, Set<Long> visited) {
+        for (CourseOutlineItemEntity node : nodes) {
+            if (visited.add(node.getId())) {
+                ordered.add(node);
+                appendPreOrder(childrenByParent.getOrDefault(node.getId(), List.of()),
+                        childrenByParent, ordered, visited);
+            }
+        }
     }
 
     /** 整稿发布：排除停用及未经人工核对的 AI 课题，发布后按版本汇总课时并锁定目录。 */
@@ -198,7 +227,8 @@ public class AcademicCourseService {
         return itemMapper.selectCount(query) > 0;
     }
 
-    private static boolean isEligible(CourseOutlineItemEntity item) {
+    /** 整稿发布、教师分工与排课共用的有效课题口径：启用且 AI 建议已人工核对。 */
+    static boolean isEligible(CourseOutlineItemEntity item) {
         return "ACTIVE".equals(item.getStatus()) && !Boolean.FALSE.equals(item.getAiReviewed());
     }
 
