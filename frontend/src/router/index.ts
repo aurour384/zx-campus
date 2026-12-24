@@ -39,6 +39,12 @@ const router = createRouter({
           component: () => import('@/modules/platform/views/PlatformPlaceholderView.vue'),
           meta: { title: '字典与参数' },
         },
+        {
+          path: 'insight/batch-stats',
+          name: 'insight-batch-stats',
+          component: () => import('@/modules/insight/views/BatchStatsView.vue'),
+          meta: { title: '作业批次统计' },
+        },
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
