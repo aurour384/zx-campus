@@ -43,3 +43,15 @@ springdoc:
 logging:
   pattern:
     level: "%5p [%X{traceId:-}]"
+
+zx:
+  insight:
+    lfasr:
+      # 默认关闭：丙06 仍走模拟适配器（simulated=true），不发起真实调用；密钥只从环境变量注入
+      enabled: ${ZX_LFASR_ENABLED:false}
+      app-id: ${ZX_LFASR_APP_ID:}
+      secret-key: ${ZX_LFASR_SECRET_KEY:}
+      base-url: ${ZX_LFASR_BASE_URL:https://raasr.xfyun.cn/api}
+      domain: ${ZX_LFASR_DOMAIN:edu}
+      poll-interval: 30s
+      max-poll-attempts: 120
