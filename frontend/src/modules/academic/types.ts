@@ -64,3 +64,112 @@ export interface StudentCreateRequest {
   accountId?: string;
   classId?: string;
 }
+
+export interface CourseVersionView {
+  courseVersionId: string;
+  versionCode: string;
+  name: string;
+  status: string;
+  publishedAt: string | null;
+}
+
+export interface CourseVersionRequest {
+  versionCode: string;
+  name: string;
+}
+
+export type OutlineLevel = 'STAGE' | 'TOPIC' | 'CHAPTER' | 'LESSON';
+
+export interface OutlineItemView {
+  itemId: string;
+  courseVersionId: string;
+  parentId: string | null;
+  level: OutlineLevel;
+  name: string;
+  coreTechnology: string | null;
+  standardHours: number;
+  sortOrder: number;
+  status: string;
+  aiReviewed: boolean;
+}
+
+export interface OutlineItemRequest {
+  courseVersionId: string;
+  parentId?: string;
+  level: OutlineLevel;
+  name: string;
+  coreTechnology?: string;
+  standardHours: number;
+  sortOrder?: number;
+  aiReviewed?: boolean;
+}
+
+export interface CoursePublicationView {
+  courseVersionId: string;
+  versionCode: string;
+  name: string;
+  stageCount: number;
+  topicCount: number;
+  chapterCount: number;
+  lessonCount: number;
+  totalHours: number;
+  publishedAt: string | null;
+}
+
+export interface TrainingPlanView {
+  trainingPlanId: string;
+  classId: string;
+  courseVersionId: string;
+  name: string;
+  status: string;
+}
+
+export interface TrainingPlanRequest {
+  classId: string;
+  courseVersionId: string;
+  name: string;
+}
+
+export interface TeacherAssignmentView {
+  assignmentId: string;
+  trainingPlanId: string;
+  outlineItemId: string;
+  teacherId: string;
+  status: string;
+}
+
+export interface TeacherAssignmentRequest {
+  trainingPlanId: string;
+  outlineItemId: string;
+  teacherId: string;
+}
+
+export interface SessionView {
+  sessionId: string;
+  trainingPlanId: string;
+  classId: string;
+  teacherId: string;
+  outlineItemId: string;
+  classroom: string;
+  sessionDate: string;
+  startTime: string;
+  endTime: string;
+  status: string;
+}
+
+export interface SessionRequest {
+  trainingPlanId: string;
+  outlineItemId: string;
+  teacherId: string;
+  classroom: string;
+  sessionDate: string;
+  startTime: string;
+  endTime: string;
+}
+
+export interface SessionRescheduleRequest {
+  classroom: string;
+  sessionDate: string;
+  startTime: string;
+  endTime: string;
+}

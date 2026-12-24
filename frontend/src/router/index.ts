@@ -28,6 +28,18 @@ const router = createRouter({
           meta: { title: '师生档案与班级名册' },
         },
         {
+          path: 'academic/courses',
+          name: 'academic-courses',
+          component: () => import('@/modules/academic/views/CourseVersionView.vue'),
+          meta: { title: '课程体系与版本发布' },
+        },
+        {
+          path: 'academic/schedule',
+          name: 'academic-schedule',
+          component: () => import('@/modules/academic/views/ScheduleView.vue'),
+          meta: { title: '培养计划与排课' },
+        },
+        {
           path: 'teaching/teacher',
           name: 'teaching-teacher',
           component: () => import('@/modules/teaching/views/TeachingWorkspaceView.vue'),
@@ -68,6 +80,12 @@ const router = createRouter({
           name: 'insight-batch-stats',
           component: () => import('@/modules/insight/views/BatchStatsView.vue'),
           meta: { title: '作业批次统计' },
+        },
+        {
+          path: 'insight/ai-invocations',
+          name: 'insight-ai-invocations',
+          component: () => import('@/modules/insight/views/AiInvocationsView.vue'),
+          meta: { title: 'AI 调用记录' },
         },
       ],
     },
