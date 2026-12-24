@@ -69,6 +69,12 @@ const router = createRouter({
           component: () => import('@/modules/insight/views/BatchStatsView.vue'),
           meta: { title: '作业批次统计' },
         },
+        {
+          path: 'insight/ai-invocations',
+          name: 'insight-ai-invocations',
+          component: () => import('@/modules/insight/views/AiInvocationsView.vue'),
+          meta: { title: 'AI 调用记录' },
+        },
       ],
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
