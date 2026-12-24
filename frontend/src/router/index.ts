@@ -28,6 +28,18 @@ const router = createRouter({
           meta: { title: '师生档案与班级名册' },
         },
         {
+          path: 'teaching/teacher',
+          name: 'teaching-teacher',
+          component: () => import('@/modules/teaching/views/TeachingWorkspaceView.vue'),
+          meta: { title: '授课与作业' },
+        },
+        {
+          path: 'teaching/student',
+          name: 'teaching-student',
+          component: () => import('@/modules/teaching/views/StudentAssignmentsView.vue'),
+          meta: { title: '我的课程与作业' },
+        },
+        {
           path: 'platform/accounts',
           name: 'platform-accounts',
           component: () => import('@/modules/platform/views/PlatformPlaceholderView.vue'),

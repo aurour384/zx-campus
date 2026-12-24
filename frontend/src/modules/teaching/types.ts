@@ -1,0 +1,158 @@
+export interface BatchItem {
+  batchItemId: string;
+  itemCode: string;
+  itemName: string;
+  itemType: string;
+  required: boolean;
+  sortNo: number;
+  remark: string | null;
+}
+
+export interface BatchReceiver {
+  studentId: string;
+  studentName: string;
+  classId: string;
+  receivedAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface BatchView {
+  batchId: string;
+  batchNo: string;
+  classId: string;
+  courseVersionId: string | null;
+  sessionId: string | null;
+  teacherId: string;
+  title: string;
+  taskDescription: string;
+  evaluationCriteria: string | null;
+  referenceRepoUrl: string | null;
+  referenceMaterial: string | null;
+  independentNote: string | null;
+  scopeType: string;
+  receiverCount: number;
+  status: string;
+  publishedAt: string | null;
+  dueAt: string;
+  version: number;
+  items: BatchItem[];
+  receivers: BatchReceiver[];
+}
+
+export interface BatchSummary {
+  batchId: string;
+  batchNo: string;
+  classId: string;
+  title: string;
+  scopeType: string;
+  status: string;
+  dueAt: string;
+  publishedAt: string | null;
+  receiverCount: number;
+  pendingCount: number;
+}
+
+export interface SessionRecordView {
+  recordId: string;
+  sessionId: string;
+  classId: string;
+  courseVersionId: string;
+  teacherId: string;
+  plannedStartAt: string | null;
+  plannedEndAt: string | null;
+  plannedContent: string | null;
+  actualStartAt: string;
+  actualEndAt: string;
+  actualContent: string;
+  progressNote: string | null;
+  status: string;
+  createdAt: string | null;
+}
+
+export interface SessionStudentView {
+  studentId: string;
+  studentName: string;
+  completed: boolean;
+  completedAt: string | null;
+}
+
+export interface StudentProgressView {
+  studentId: string;
+  classId: string;
+  courseVersionId: string | null;
+  learned: boolean;
+  learnedAt: string | null;
+  confirmedBy: string | null;
+}
+
+export interface MyAssignmentView {
+  batchId: string;
+  batchNo: string;
+  title: string;
+  taskDescription: string;
+  scopeType: string;
+  dueAt: string;
+  publishedAt: string | null;
+  mySubmissionStatus: string | null;
+  myVersionNo: number | null;
+  items: Array<{
+    batchItemId: string;
+    itemCode: string;
+    itemName: string;
+    itemType: string;
+    required: boolean;
+    remark: string | null;
+  }>;
+}
+
+export interface SubmissionReceiptView {
+  submissionId: string;
+  batchId: string;
+  versionNo: number;
+  status: string;
+  submittedAt: string;
+  snapshotSaved: boolean;
+  snapshotNote: string | null;
+}
+
+export interface PendingSubmissionView {
+  submissionId: string;
+  studentId: string;
+  studentName: string;
+  versionNo: number;
+  status: string;
+  submittedAt: string;
+  firstSubmission: boolean;
+}
+
+export interface SubmissionDetailView {
+  submissionId: string;
+  batchId: string;
+  studentId: string;
+  studentName: string;
+  classId: string;
+  versionNo: number;
+  status: string;
+  submittedAt: string;
+  summary: string | null;
+  repoUrl: string | null;
+  branchUrl: string | null;
+  snapshotSaved: boolean;
+  snapshotNote: string | null;
+  items: Array<{
+    batchItemId: string;
+    itemCode: string | null;
+    itemName: string | null;
+    itemType: string;
+    textContent: string | null;
+    fileId: string | null;
+    externalUrl: string | null;
+    missing: boolean;
+  }>;
+  versions: Array<{
+    submissionId: string;
+    versionNo: number;
+    status: string;
+    submittedAt: string;
+  }>;
+}
