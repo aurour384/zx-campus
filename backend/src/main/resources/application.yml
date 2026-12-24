@@ -55,3 +55,5 @@ zx:
       domain: ${ZX_LFASR_DOMAIN:edu}
       poll-interval: 30s
       max-poll-attempts: 120
+      # 仅开发/联调连通性验证：指向本地音频目录（recordingId 作为文件名），留空则不启用
+      local-audio-dir: ${ZX_LFASR_LOCAL_AUDIO_DIR:}
