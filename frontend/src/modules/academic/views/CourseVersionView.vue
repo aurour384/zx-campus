@@ -3,9 +3,11 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import {
   addOutlineItem,
   createCourseVersion,
+  exportOutlineItems,
   fetchCourseVersions,
   fetchOutlineItems,
   fetchPublication,
+  importOutlineItems,
   publishCourseVersion,
 } from '../api/course';
 import type {
@@ -55,6 +57,26 @@ const parentOptions = computed(() => {
   return items.value.filter(item => item.level === parentLevel && item.status === 'ACTIVE');
 });
 const isDraft = computed(() => selectedVersion.value?.status === 'DRAFT');
+
+const filter = reactive({
+  keyword: '',
+  level: '' as OutlineLevel | '',
+  status: '' as string,
+  aiReviewed: '' as '' | 'true' | 'false',
+});
+const filteredItems = computed(() => {
+  const kw = filter.keyword.trim().toLowerCase();
+  return items.value.filter(item => {
+    if (filter.level && item.level !== filter.level) return false;
+    if (filter.status && item.status !== filter.status) return false;
+    if (filter.aiReviewed && String(item.aiReviewed) !== filter.aiReviewed) return false;
+    if (!kw) return true;
+    return (
+      item.name.toLowerCase().includes(kw) ||
+      (item.coreTechnology?.toLowerCase().includes(kw) ?? false)
+    );
+  });
+});
 
 function messageOf(err: unknown): string {
   return err instanceof Error && err.message ? err.message : '请求失败，请稍后重试';
@@ -172,6 +194,64 @@ async function publish(): Promise<void> {
   }
 }
 
+async function onImportFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || !selectedVersionId.value) return;
+  submitting.value = true;
+  formError.value = '';
+  notice.value = '';
+  try {
+    const parsed: unknown = JSON.parse(await file.text());
+    const rows = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === 'object' && parsed !== null && Array.isArray((parsed as { rows?: unknown }).rows)
+        ? (parsed as { rows: unknown[] }).rows
+        : null;
+    if (!rows) {
+      formError.value = '导入文件需为目录行数组或含 rows 数组的对象';
+      return;
+    }
+    const result = await importOutlineItems(selectedVersionId.value, { rows });
+    notice.value = `导入完成：新增 ${result.created} 项，跳过同名 ${result.skipped} 项`;
+    await loadAll();
+  } catch (err) {
+    formError.value = messageOf(err);
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function onExport(): Promise<void> {
+  if (!selectedVersionId.value) return;
+  submitting.value = true;
+  formError.value = '';
+  notice.value = '';
+  try {
+    const rows = await exportOutlineItems(selectedVersionId.value, {
+      keyword: filter.keyword,
+      level: filter.level,
+      status: filter.status,
+      aiReviewed: filter.aiReviewed === '' ? undefined : filter.aiReviewed === 'true',
+    });
+    if (typeof URL.createObjectURL === 'function') {
+      const blob = new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${selectedVersion.value?.versionCode ?? 'course'}-outline.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+    notice.value = `已导出当前筛选范围的 ${rows.length} 项目录`;
+  } catch (err) {
+    formError.value = messageOf(err);
+  } finally {
+    submitting.value = false;
+  }
+}
+
 function onLevelChange(): void {
   itemForm.parentId = '';
 }
@@ -253,9 +333,37 @@ onMounted(loadAll);
       </section>
 
       <section class="panel">
-        <h2>目录清单</h2>
+        <div class="panel__head">
+          <h2>目录清单</h2>
+          <div class="tools">
+            <label v-if="isDraft" class="inline-field">
+              导入课题 JSON
+              <input type="file" accept=".json,application/json" data-test="import-file" @change="onImportFile" />
+            </label>
+            <button type="button" :disabled="submitting || !selectedVersionId" data-test="export-outline" @click="onExport">
+              按筛选导出
+            </button>
+          </div>
+        </div>
+        <div class="filters">
+          <input v-model="filter.keyword" placeholder="按名称或核心技术筛选" data-test="filter-keyword" />
+          <select v-model="filter.level" data-test="filter-level">
+            <option value="">全部层级</option>
+            <option v-for="level in LEVELS" :key="level" :value="level">{{ LEVEL_LABELS[level] }}</option>
+          </select>
+          <select v-model="filter.status" data-test="filter-status">
+            <option value="">全部状态</option>
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="DISABLED">DISABLED</option>
+          </select>
+          <select v-model="filter.aiReviewed" data-test="filter-ai">
+            <option value="">AI 核对不限</option>
+            <option value="true">已核对</option>
+            <option value="false">未核对</option>
+          </select>
+        </div>
         <p v-if="loading" class="muted">加载中…</p>
-        <p v-else-if="items.length === 0" class="muted">该版本暂无目录项。</p>
+        <p v-else-if="filteredItems.length === 0" class="muted">当前筛选范围暂无目录项。</p>
         <table v-else class="data-table">
           <thead>
             <tr>
@@ -267,7 +375,7 @@ onMounted(loadAll);
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in items" :key="item.itemId">
+            <tr v-for="item in filteredItems" :key="item.itemId">
               <td>{{ LEVEL_LABELS[item.level] }}</td>
               <td :style="{ paddingLeft: `${8 + LEVELS.indexOf(item.level) * 16}px` }">{{ item.name }}</td>
               <td>{{ item.standardHours }}</td>
@@ -381,6 +489,18 @@ button:disabled {
 .data-table {
   width: 100%;
   border-collapse: collapse;
+}
+
+.tools,
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.filters {
+  margin-bottom: 12px;
 }
 
 .data-table th,

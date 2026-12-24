@@ -104,6 +104,35 @@ export interface OutlineItemRequest {
   aiReviewed?: boolean;
 }
 
+export interface OutlineImportRow {
+  level: OutlineLevel;
+  parentId?: string;
+  parentName?: string;
+  name: string;
+  coreTechnology?: string;
+  standardHours: number;
+  sortOrder?: number;
+  aiReviewed?: boolean;
+}
+
+export interface OutlineImportRequest {
+  rows: OutlineImportRow[];
+}
+
+export interface OutlineImportView {
+  created: number;
+  skipped: number;
+  skippedNames: string[];
+  items: OutlineItemView[];
+}
+
+export interface OutlineExportFilter {
+  keyword?: string;
+  level?: OutlineLevel | '';
+  status?: string;
+  aiReviewed?: boolean;
+}
+
 export interface CoursePublicationView {
   courseVersionId: string;
   versionCode: string;

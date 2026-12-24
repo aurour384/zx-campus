@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 import com.zxcampus.academic.dto.CoursePublicationView;
 import com.zxcampus.academic.dto.CourseVersionRequest;
 import com.zxcampus.academic.dto.CourseVersionView;
+import com.zxcampus.academic.dto.OutlineImportRequest;
+import com.zxcampus.academic.dto.OutlineImportView;
 import com.zxcampus.academic.dto.OutlineItemRequest;
 import com.zxcampus.academic.entity.CourseOutlineItemEntity;
 import com.zxcampus.academic.entity.CourseVersionEntity;
@@ -125,6 +127,57 @@ class AcademicCourseServiceTest {
         var items = service.listOutlineItems("4001");
 
         assertThat(items).extracting("itemId").containsExactly("1", "5");
+    }
+
+    @Test
+    void importSkipsDuplicateNamesAndIgnoresExtraSourceColumns() {
+        when(versionMapper.selectById(4001L)).thenReturn(draftVersion());
+        when(itemMapper.selectList(any())).thenReturn(List.of(item(1L, 4001L, null, "STAGE", "阶段一")));
+        java.util.concurrent.atomic.AtomicLong seq = new java.util.concurrent.atomic.AtomicLong(10);
+        doAnswer(invocation -> {
+            CourseOutlineItemEntity entity = invocation.getArgument(0);
+            entity.setId(seq.getAndIncrement());
+            return 1;
+        }).when(itemMapper).insert(any(CourseOutlineItemEntity.class));
+
+        OutlineImportView view = service.importOutlineItems("4001", new OutlineImportRequest(List.of(
+                new OutlineImportRequest.OutlineImportRow("stage", null, null, "阶段一", null, 2, 1, true),
+                new OutlineImportRequest.OutlineImportRow("TOPIC", null, "阶段一", "专题一", null, 2, 2, true),
+                new OutlineImportRequest.OutlineImportRow("CHAPTER", null, "专题一", "章节一", null, 2, 3, true),
+                new OutlineImportRequest.OutlineImportRow("LESSON", null, "章节一", "课题一", "Vue", 4, 1, true),
+                new OutlineImportRequest.OutlineImportRow("LESSON", null, "章节一", "课题一", "Vue", 6, 2, true))));
+
+        assertThat(view.created()).isEqualTo(3);
+        assertThat(view.skipped()).isEqualTo(2);
+        assertThat(view.skippedNames()).containsExactly("阶段一", "课题一");
+        assertThat(view.items()).extracting("name").containsExactly("专题一", "章节一", "课题一");
+        assertThat(view.items()).extracting("parentId").containsExactly("1", "10", "11");
+    }
+
+    @Test
+    void exportOnlyReturnsCurrentFilteredScope() {
+        when(versionMapper.selectById(4001L)).thenReturn(draftVersion());
+        when(itemMapper.selectList(any())).thenReturn(List.of(
+                item(1L, 4001L, null, "STAGE", "Java 阶段"),
+                lesson(2L, 4001L, 1L, "Vue 课题", 6, true),
+                lesson(3L, 4001L, 1L, "未核对课题", 8, false)));
+
+        assertThat(service.exportOutlineItems("4001", "vue", "LESSON", "ACTIVE", true))
+                .extracting("name").containsExactly("Vue 课题");
+        assertThat(service.exportOutlineItems("4001", null, "LESSON", null, null))
+                .extracting("name").containsExactly("Vue 课题", "未核对课题");
+    }
+
+    @Test
+    void importToPublishedVersionReturns409() {
+        CourseVersionEntity published = draftVersion();
+        published.setStatus("PUBLISHED");
+        when(versionMapper.selectById(4001L)).thenReturn(published);
+
+        assertThatThrownBy(() -> service.importOutlineItems("4001", new OutlineImportRequest(List.of(
+                new OutlineImportRequest.OutlineImportRow("STAGE", null, null, "阶段一", null, 2, 1, true)))))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("COURSE_VERSION_LOCKED"));
     }
 
     private static CourseOutlineItemEntity parentWithSort(Long id, String name, int sortOrder) {

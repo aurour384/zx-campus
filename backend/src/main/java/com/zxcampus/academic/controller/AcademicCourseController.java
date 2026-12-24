@@ -3,6 +3,8 @@ package com.zxcampus.academic.controller;
 import com.zxcampus.academic.dto.CoursePublicationView;
 import com.zxcampus.academic.dto.CourseVersionRequest;
 import com.zxcampus.academic.dto.CourseVersionView;
+import com.zxcampus.academic.dto.OutlineImportRequest;
+import com.zxcampus.academic.dto.OutlineImportView;
 import com.zxcampus.academic.dto.OutlineItemRequest;
 import com.zxcampus.academic.dto.OutlineItemView;
 import com.zxcampus.academic.service.AcademicCourseService;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -49,6 +52,22 @@ public class AcademicCourseController {
                 courseVersionId, request.parentId(), request.level(), request.name(),
                 request.coreTechnology(), request.standardHours(), request.sortOrder(), request.aiReviewed());
         return ResponseEntity.status(HttpStatus.CREATED).body(service.addOutlineItem(body));
+    }
+
+    @PostMapping("/{courseVersionId}/outline-items/import")
+    public ResponseEntity<OutlineImportView> importOutlineItems(
+            @PathVariable String courseVersionId, @Valid @RequestBody OutlineImportRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.importOutlineItems(courseVersionId, request));
+    }
+
+    @GetMapping("/{courseVersionId}/outline-items/export")
+    public List<OutlineItemView> exportOutlineItems(
+            @PathVariable String courseVersionId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String level,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Boolean aiReviewed) {
+        return service.exportOutlineItems(courseVersionId, keyword, level, status, aiReviewed);
     }
 
     @PostMapping("/{courseVersionId}/publish")

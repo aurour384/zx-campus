@@ -3,6 +3,9 @@ import type {
   CoursePublicationView,
   CourseVersionRequest,
   CourseVersionView,
+  OutlineExportFilter,
+  OutlineImportRequest,
+  OutlineImportView,
   OutlineItemRequest,
   OutlineItemView,
 } from '../types';
@@ -28,6 +31,32 @@ export async function addOutlineItem(request: OutlineItemRequest): Promise<Outli
   const { data } = await http.post<OutlineItemView>(
     `/academic/course-versions/${encodeURIComponent(request.courseVersionId)}/outline-items`,
     request,
+  );
+  return data;
+}
+
+export async function importOutlineItems(
+  courseVersionId: string,
+  request: OutlineImportRequest,
+): Promise<OutlineImportView> {
+  const { data } = await http.post<OutlineImportView>(
+    `/academic/course-versions/${encodeURIComponent(courseVersionId)}/outline-items/import`,
+    request,
+  );
+  return data;
+}
+
+export async function exportOutlineItems(
+  courseVersionId: string,
+  filter: OutlineExportFilter,
+): Promise<OutlineItemView[]> {
+  const params = new URLSearchParams();
+  if (filter.keyword?.trim()) params.set('keyword', filter.keyword.trim());
+  if (filter.level) params.set('level', filter.level);
+  if (filter.status) params.set('status', filter.status);
+  if (filter.aiReviewed !== undefined) params.set('aiReviewed', String(filter.aiReviewed));
+  const { data } = await http.get<OutlineItemView[]>(
+    `/academic/course-versions/${encodeURIComponent(courseVersionId)}/outline-items/export?${params.toString()}`,
   );
   return data;
 }

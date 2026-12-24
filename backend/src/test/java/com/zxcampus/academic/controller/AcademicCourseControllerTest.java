@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.zxcampus.academic.dto.CoursePublicationView;
 import com.zxcampus.academic.dto.CourseVersionView;
+import com.zxcampus.academic.dto.OutlineImportView;
 import com.zxcampus.academic.service.AcademicCourseService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,30 @@ class AcademicCourseControllerTest {
     void listVersionsReturnsArray() throws Exception {
         when(service.listCourseVersions()).thenReturn(List.of());
         mockMvc.perform(get("/api/v1/academic/course-versions"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
+    void importIgnoresExtraSourceColumnsAndReturnsCounts() throws Exception {
+        when(service.importOutlineItems(any(), any())).thenReturn(new OutlineImportView(1, 1, List.of("阶段一"), List.of()));
+
+        mockMvc.perform(post("/api/v1/academic/course-versions/4001/outline-items/import")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rows\":[{\"level\":\"STAGE\",\"name\":\"阶段一\",\"standardHours\":2,"
+                                + "\"owner\":\"张三\",\"plannedAt\":\"2026-12-24\",\"progress\":50}]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.created").value(1))
+                .andExpect(jsonPath("$.skipped").value(1));
+    }
+
+    @Test
+    void exportPassesFilterParams() throws Exception {
+        when(service.exportOutlineItems("4001", "vue", "LESSON", "ACTIVE", true)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/academic/course-versions/4001/outline-items/export")
+                        .param("keyword", "vue").param("level", "LESSON")
+                        .param("status", "ACTIVE").param("aiReviewed", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray());
     }
