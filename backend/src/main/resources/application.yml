@@ -56,3 +56,12 @@ zx:
       max-poll-attempts: 60
       # 仅开发/联调连通性验证：指向本地音频目录（recordingId 作为文件名），留空则不启用
       local-audio-dir: ${ZX_LFASR_LOCAL_AUDIO_DIR:}
+    dashscope:
+      # 默认关闭：丙03–丙07 文本类 AI 仍走模拟适配器（simulated=true），不发起真实调用；密钥只从环境变量注入
+      enabled: ${ZX_DASHSCOPE_ENABLED:false}
+      api-key: ${DASHSCOPE_API_KEY:}
+      base-url: ${ZX_DASHSCOPE_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      model: ${ZX_DASHSCOPE_MODEL:qwen3.8-flash}
+      timeout: 60s
+      # 通义千问默认返回思考过程；false 可提速并减少输出消耗
+      enable-thinking: ${ZX_DASHSCOPE_ENABLE_THINKING:false}
