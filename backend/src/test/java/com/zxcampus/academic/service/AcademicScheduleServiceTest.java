@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -36,6 +37,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -208,6 +210,39 @@ class AcademicScheduleServiceTest {
                     assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(((ApiException) ex).getCode()).isEqualTo("VALIDATION_ERROR");
                 });
+    }
+
+    @Test
+    void createSessionAcquiresPessimisticLockBeforeConflictCheck() {
+        when(planMapper.selectById(1L)).thenReturn(plan(1L, 1001L, 4001L));
+        when(itemMapper.selectById(10L)).thenReturn(lesson(10L, 4001L));
+        when(assignmentMapper.selectCount(any())).thenReturn(1L);
+        when(sessionMapper.selectList(any())).thenReturn(List.of());
+        doAnswer(invocation -> {
+            invocation.getArgument(0, SessionEntity.class).setId(1L);
+            return 1;
+        }).when(sessionMapper).insert(any(SessionEntity.class));
+
+        service.createSession(sessionRequest(LocalTime.of(9, 0), LocalTime.of(10, 0)));
+
+        InOrder order = inOrder(classMapper, sessionMapper);
+        order.verify(classMapper).selectList(any());
+        order.verify(sessionMapper).selectList(any());
+    }
+
+    @Test
+    void rescheduleSessionAcquiresPessimisticLockBeforeConflictCheck() {
+        SessionEntity scheduled = session(88L, 1001L, 2001L, "A101",
+                LocalTime.of(9, 0), LocalTime.of(10, 0));
+        when(sessionMapper.selectById(88L)).thenReturn(scheduled);
+        when(sessionMapper.selectList(any())).thenReturn(List.of());
+        SessionView rescheduled = service.rescheduleSession("88", new SessionRescheduleRequest(
+                "A102", DAY, LocalTime.of(14, 0), LocalTime.of(15, 0)));
+
+        assertThat(rescheduled.classroom()).isEqualTo("A102");
+        InOrder order = inOrder(classMapper, sessionMapper);
+        order.verify(classMapper).selectList(any());
+        order.verify(sessionMapper).selectList(any());
     }
 
     private static SessionRequest sessionRequest(LocalTime start, LocalTime end) {

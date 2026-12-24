@@ -184,6 +184,7 @@ public class AcademicScheduleService {
     @Transactional
     public SessionView createSession(SessionRequest request) {
         validateTimeRange(request.startTime(), request.endTime());
+        lockScheduleWrite();
         TrainingPlanEntity plan = requirePlan(parseId(request.trainingPlanId(), "trainingPlanId"));
         if (!"ACTIVE".equals(plan.getStatus())) {
             throw conflict("TRAINING_PLAN_ARCHIVED", "已归档的培养计划不能排课");
@@ -246,6 +247,7 @@ public class AcademicScheduleService {
     @Transactional
     public SessionView rescheduleSession(String sessionId, SessionRescheduleRequest request) {
         validateTimeRange(request.startTime(), request.endTime());
+        lockScheduleWrite();
         SessionEntity entity = requireSession(parseId(sessionId, "sessionId"));
         if (!"SCHEDULED".equals(entity.getStatus())) {
             throw conflict("SESSION_NOT_RESCHEDULABLE", "仅待上课场次可调课，已授或已取消场次不改写");
@@ -275,9 +277,17 @@ public class AcademicScheduleService {
     }
 
     /**
-     * 先查后插在极端并发下仍有竞态窗口（MySQL 8.0/8.4 无 exclusion constraint 可直接约束时间区间重叠），
-     * 若 D3 联调出现并发排课，可在同一事务内按班级/教师/教室行加悲观锁串行化；当前唯一键与外键异常已分别映射。
+     * 排课/调课在同一事务内先按班级主键升序加行级悲观锁，串行化所有排课写操作。
+     * 冲突判定同时涉及班级、教师、教室三个维度，且教室不是独立实体行，因此以全部班级行作为排课写锁；
+     * 排课属低频管理操作，按主键升序固定加锁顺序避免死锁。MySQL 8.0/8.4 无 exclusion constraint
+     * 可直接约束时间区间重叠，故需要该锁消除「先查后插/改」的并发竞态窗口。
      */
+    private void lockScheduleWrite() {
+        classMapper.selectList(Wrappers.lambdaQuery(ClassEntity.class)
+                .orderByAsc(ClassEntity::getId)
+                .last("FOR UPDATE"));
+    }
+
     private void ensureNoConflict(Long classId, Long teacherId, String classroom, LocalDate date,
             LocalTime startTime, LocalTime endTime, Long excludeSessionId) {
         List<SessionEntity> candidates = sessionMapper.selectList(Wrappers.lambdaQuery(SessionEntity.class)
