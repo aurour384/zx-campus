@@ -54,8 +54,8 @@ CREATE TABLE platform_video (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '课堂录屏：绑定班级与场次，视频/转写/评价状态分开保存';
 
 INSERT INTO platform_menu (id, parent_id, code, name, path, sort_order, status)
-VALUES (6, NULL, 'platform.files', '文件管理', '/platform/files', 40, 'ENABLED'),
-       (7, NULL, 'platform.videos', '课堂录屏', '/platform/videos', 50, 'ENABLED');
+VALUES (11, NULL, 'platform.files', '文件管理', '/platform/files', 50, 'ENABLED'),
+       (12, NULL, 'platform.videos', '课堂录屏', '/platform/videos', 51, 'ENABLED');
 
 INSERT INTO platform_role_menu (role_id, menu_id)
-VALUES (1, 6), (1, 7), (2, 6), (2, 7), (3, 7);
+VALUES (1, 11), (1, 12), (2, 11), (2, 12), (3, 12);

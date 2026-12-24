@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.Select;
 
 /**
  * 平台读取教学域的公开编号，用于计算当前身份可访问的班级范围。
- * 甲04 教师分工表合入后，把教师班级查询改为读取分工表；D2 暂按班主任判定。
+ * 教师范围取班主任或甲04 已生效的教学分工（academic_teaching_assignment）。
  */
 @Mapper
 public interface PlatformScopeMapper {
@@ -19,12 +19,23 @@ public interface PlatformScopeMapper {
     int countActiveClass(@Param("classId") Long classId);
 
     @Select("""
-            SELECT c.id
-            FROM academic_class c
-            JOIN academic_teacher t ON t.id = c.head_teacher_id
-            WHERE t.account_id = #{accountId}
-              AND c.status = 'ACTIVE'
-            ORDER BY c.id
+            SELECT DISTINCT class_id FROM (
+                SELECT c.id AS class_id
+                FROM academic_class c
+                JOIN academic_teacher t ON t.id = c.head_teacher_id
+                WHERE t.account_id = #{accountId}
+                  AND c.status = 'ACTIVE'
+                UNION
+                SELECT c.id AS class_id
+                FROM academic_teaching_assignment a
+                JOIN academic_training_plan tp ON tp.id = a.training_plan_id
+                JOIN academic_class c ON c.id = tp.class_id
+                JOIN academic_teacher t ON t.id = a.teacher_id
+                WHERE t.account_id = #{accountId}
+                  AND a.status = 'ACTIVE'
+                  AND c.status = 'ACTIVE'
+            ) scoped
+            ORDER BY class_id
             """)
     List<Long> findTeacherClassIds(@Param("accountId") String accountId);
 
