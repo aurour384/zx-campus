@@ -13,6 +13,7 @@ public record RecordingEvaluationView(
         String transcriptText,
         String transcriptVersion,
         String transcriptError,
+        Boolean transcriptSimulated,
         String evaluationOutput,
         String evaluationVersion,
         String evaluationError,
@@ -26,7 +27,8 @@ public record RecordingEvaluationView(
         return new RecordingEvaluationView(
                 evaluation.id(), evaluation.recordingId(), evaluation.sessionRef(), evaluation.teachingRequirement(),
                 evaluation.status().name(), evaluation.transcriptText(), evaluation.transcriptVersion(),
-                evaluation.transcriptError(), evaluation.evaluationOutput(), evaluation.evaluationVersion(),
+                evaluation.transcriptError(), evaluation.transcriptSimulated(),
+                evaluation.evaluationOutput(), evaluation.evaluationVersion(),
                 evaluation.evaluationError(), evaluation.simulated(), evaluation.createdBy(),
                 evaluation.createdAt(), evaluation.updatedAt(), attempts);
     }

@@ -25,6 +25,8 @@ public class RecordingEvaluationEntity {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String transcriptError;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Boolean transcriptSimulated;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String evaluationOutput;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String evaluationVersion;
@@ -99,6 +101,14 @@ public class RecordingEvaluationEntity {
 
     public void setTranscriptError(String transcriptError) {
         this.transcriptError = transcriptError;
+    }
+
+    public Boolean getTranscriptSimulated() {
+        return transcriptSimulated;
+    }
+
+    public void setTranscriptSimulated(Boolean transcriptSimulated) {
+        this.transcriptSimulated = transcriptSimulated;
     }
 
     public String getEvaluationOutput() {
