@@ -51,6 +51,38 @@ class TeachingSupervisionServiceTest {
     }
 
     @Test
+    void createAcceptsJiaReferenceDictionaryAndNormalizesCase() {
+        TeachingIssueView created = service.create(new CreateTeachingIssueRequest(
+                "course_version", "4001", "课题缺少确认版教案", "备课包已确认但未附教案",
+                "lesson_prep", "BP-20261225-001", "2001", "补充确认版教案并重新送审", "1"));
+
+        assertThat(created.scopeType()).isEqualTo("COURSE_VERSION");
+        assertThat(created.scopeRef()).isEqualTo("4001");
+        assertThat(created.recordType()).isEqualTo("LESSON_PREP");
+        assertThat(created.recordRef()).isEqualTo("BP-20261225-001");
+    }
+
+    @Test
+    void createRejectsUnknownReferenceTypes() {
+        assertThatThrownBy(() -> service.create(new CreateTeachingIssueRequest(
+                "UNKNOWN_SCOPE", "4001", "标题", null, "LESSON_PREP", "BP-1", "2001", "要求", "1")))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    assertThat(((ApiException) ex).getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST);
+                    assertThat(((ApiException) ex).getCode()).isEqualTo("VALIDATION_ERROR");
+                    assertThat(ex.getMessage()).contains("scopeType").contains("取值不支持");
+                });
+
+        assertThatThrownBy(() -> service.create(new CreateTeachingIssueRequest(
+                "CLASS", "1001", "标题", null, "UNKNOWN_RECORD", "ref", "2001", "要求", "1")))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    assertThat(((ApiException) ex).getCode()).isEqualTo("VALIDATION_ERROR");
+                    assertThat(ex.getMessage()).contains("recordType").contains("取值不支持");
+                });
+    }
+
+    @Test
     void submittingEvidenceDoesNotCloseIssueAutomatically() {
         long id = service.create(createRequest("teacher-01")).id();
 
