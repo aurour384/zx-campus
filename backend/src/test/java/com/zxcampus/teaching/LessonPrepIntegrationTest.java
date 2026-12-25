@@ -28,7 +28,8 @@ import org.springframework.test.web.servlet.MvcResult;
  * 甲06：备课与资料确认。
  *
  * <p>覆盖：必交清单缺项建议、补齐后送审通过、老师确认归档、确认后再送审产生的迟到建议
- * 不覆盖确认版，以及送审版/最新版/确认版三份视图分别可查。
+ * 不覆盖确认版、送审版/最新版/确认版三份视图分别可查，以及复核提出的两个边界：
+ * 本轮没有新建议时详情不回退上一轮旧建议；必交资料不齐时不能确认归档。
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -101,14 +102,7 @@ class LessonPrepIntegrationTest {
         assertThat(prepId).isNotBlank();
 
         // 只交教案，缺课件
-        mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/materials")
-                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"materialType":"LESSON_PLAN","fileName":"教案-v1.md"}
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.materials.length()").value(1));
-
+        upload(teacher, prepId, "LESSON_PLAN", "教案-v1.md", "9001");
         MvcResult submitted = mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/submit")
                         .session(teacher).with(csrf()))
                 .andExpect(status().isOk())
@@ -118,20 +112,15 @@ class LessonPrepIntegrationTest {
         List<String> submitReviews = JsonPath.read(submitBody, "$.reviews[*].content");
         assertThat(submitReviews).anyMatch(content -> content.contains("缺少") && content.contains("课件"));
 
-        // 补齐课件后重新送审，缺项建议不再出现
-        mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/materials")
-                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"materialType":"SLIDE","fileName":"课件-v1.pptx"}
-                                """))
-                .andExpect(status().isOk());
+        // 补齐课件后重新送审：本轮没有新建议，详情应返回空批次（不回退上一轮的「缺少课件」）
+        upload(teacher, prepId, "SLIDE", "课件-v1.pptx", "9002");
         MvcResult resubmitted = mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/submit")
                         .session(teacher).with(csrf()))
                 .andExpect(status().isOk())
                 .andReturn();
         String resubmitBody = resubmitted.getResponse().getContentAsString(StandardCharsets.UTF_8);
-        List<String> resubmitReviews = JsonPath.read(resubmitBody, "$.reviews[*].content");
-        assertThat(resubmitReviews).noneMatch(content -> content.contains("缺少"));
+        List<Object> resubmitReviews = JsonPath.read(resubmitBody, "$.reviews");
+        assertThat(resubmitReviews).isEmpty();
 
         // 老师确认归档
         MvcResult confirmed = mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/confirm")
@@ -155,17 +144,10 @@ class LessonPrepIntegrationTest {
     @Test
     void lateReviewAfterConfirmationKeepsConfirmedSnapshot() throws Exception {
         MockHttpSession teacher = login("teacher");
-        MvcResult created = mockMvc.perform(post("/api/v1/teaching/lesson-preps")
-                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"classId":"1001","title":"迟到建议样例","requiredTypes":["LESSON_PLAN","SLIDE"]}
-                                """))
-                .andExpect(status().isCreated())
-                .andReturn();
-        String prepId = JsonPath.read(created.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.id");
+        String prepId = createPrep(teacher, "迟到建议样例");
 
-        upload(teacher, prepId, "LESSON_PLAN", "教案-v1.md");
-        upload(teacher, prepId, "SLIDE", "课件-v1.pptx");
+        upload(teacher, prepId, "LESSON_PLAN", "教案-v1.md", "9001");
+        upload(teacher, prepId, "SLIDE", "课件-v1.pptx", "9002");
         mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/submit").session(teacher).with(csrf()))
                 .andExpect(status().isOk());
         MvcResult confirmed = mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/confirm")
@@ -177,7 +159,7 @@ class LessonPrepIntegrationTest {
         String confirmedLessonPlan = confirmedSnapshot.get("LESSON_PLAN");
 
         // 确认后再传第二版并送审：建议迟到，确认版仍指向第一版
-        upload(teacher, prepId, "LESSON_PLAN", "教案-v2.md");
+        upload(teacher, prepId, "LESSON_PLAN", "教案-v2.md", "9003");
         MvcResult resubmitted = mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/submit")
                         .session(teacher).with(csrf()))
                 .andExpect(status().isOk())
@@ -194,10 +176,61 @@ class LessonPrepIntegrationTest {
         assertThat(latest.get("versionNo")).isEqualTo(2);
     }
 
-    private void upload(MockHttpSession session, String prepId, String type, String fileName) throws Exception {
+    @Test
+    void resubmitAfterConfirmationWithoutNewMaterialReturnsEmptyBatch() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String prepId = createPrep(teacher, "零建议重送样例");
+
+        upload(teacher, prepId, "LESSON_PLAN", "教案-v1.md", "9001");
+        upload(teacher, prepId, "SLIDE", "课件-v1.pptx", "9002");
+        mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/submit").session(teacher).with(csrf()))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/confirm").session(teacher).with(csrf()))
+                .andExpect(status().isOk());
+
+        // 确认后没有补交新材料、直接重送：本轮没有新建议，不应把上一轮旧建议当作本轮结果返回
+        MvcResult resubmitted = mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/submit")
+                        .session(teacher).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andReturn();
+        String body = resubmitted.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        List<Object> reviews = JsonPath.read(body, "$.reviews");
+        assertThat(reviews).isEmpty();
+        Map<String, Object> confirmed = JsonPath.read(body, "$.confirmedSnapshot");
+        assertThat(confirmed).isNotEmpty();
+    }
+
+    @Test
+    void confirmationRejectedWhenRequiredMaterialsAreMissing() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String prepId = createPrep(teacher, "缺件确认样例");
+
+        // 只交教案，缺课件，直接确认归档应被拒绝
+        upload(teacher, prepId, "LESSON_PLAN", "教案-v1.md", "9001");
+        mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/submit").session(teacher).with(csrf()))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/confirm").session(teacher).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PREP_MATERIALS_INCOMPLETE"));
+    }
+
+    private String createPrep(MockHttpSession teacher, String title) throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/v1/teaching/lesson-preps")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"classId\":\"1001\",\"title\":\"" + title
+                                + "\",\"requiredTypes\":[\"LESSON_PLAN\",\"SLIDE\"]}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(created.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.id");
+    }
+
+    private void upload(MockHttpSession session, String prepId, String type, String fileName, String fileId)
+            throws Exception {
         mockMvc.perform(post("/api/v1/teaching/lesson-preps/" + prepId + "/materials")
                         .session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"materialType\":\"" + type + "\",\"fileName\":\"" + fileName + "\"}"))
+                        .content("{\"materialType\":\"" + type + "\",\"fileName\":\"" + fileName
+                                + "\",\"fileId\":\"" + fileId + "\"}"))
                 .andExpect(status().isOk());
     }
 

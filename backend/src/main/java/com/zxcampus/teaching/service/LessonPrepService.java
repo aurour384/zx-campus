@@ -124,7 +124,12 @@ public class LessonPrepService {
         material.setVersionNo(nextVersion);
         material.setUploadedBy(teacherId);
         material.setUploadedAt(now);
-        materialMapper.insert(material);
+        try {
+            materialMapper.insert(material);
+        } catch (DataIntegrityViolationException ex) {
+            // 同一资料类型并发上传时版本号撞唯一键：提示刷新重试，而不是把 500 抛给前端
+            throw ApiException.conflict("VERSION_CONFLICT", "资料版本号已被占用，请刷新后重试");
+        }
         prep.setUpdatedBy(teacherId);
         prep.setUpdatedAt(now);
         prepMapper.updateById(prep);
@@ -191,6 +196,14 @@ public class LessonPrepService {
         access.requireClassTeacher(principal, prep.getClassId());
         if (!STATUS_SUBMITTED.equals(prep.getStatus()) || prep.getSubmittedSnapshot() == null) {
             throw ApiException.badRequest("PREP_NOT_SUBMITTED", "材料送审后才能确认归档");
+        }
+        List<String> missing = requiredTypes(prep).stream()
+                .filter(type -> !readSnapshot(prep.getSubmittedSnapshot()).containsKey(type))
+                .toList();
+        if (!missing.isEmpty()) {
+            String labels = missing.stream().map(type -> TYPE_LABELS.getOrDefault(type, type)).reduce((a, b) -> a + "、" + b).orElse("");
+            throw ApiException.badRequest("PREP_MATERIALS_INCOMPLETE",
+                    "必交资料未齐（缺少：" + labels + "），补齐并重新送审后才能确认归档");
         }
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         prep.setStatus(STATUS_CONFIRMED);
@@ -351,7 +364,7 @@ public class LessonPrepService {
     }
 
     private String nextPrepNo() {
-        String date = DateTimeFormatter.ofPattern("yyyyMMdd").format(LocalDateTime.now(ZoneOffset.UTC));
+        String date = DateTimeFormatter.ofPattern("yyyyMMdd").format(LocalDateTime.now(TeachingTime.DISPLAY_ZONE));
         long count = prepMapper.selectCount(Wrappers.<LessonPrepEntity>lambdaQuery()
                 .likeRight(LessonPrepEntity::getPrepNo, "BP-" + date));
         return "BP-" + date + "-" + String.format("%03d", count + 1);
@@ -374,26 +387,29 @@ public class LessonPrepService {
                 latestView,
                 readSnapshot(prep.getSubmittedSnapshot()),
                 readSnapshot(prep.getConfirmedSnapshot()),
-                latestReviewBatch(prep.getId()),
+                latestReviewBatch(prep.getId(), prep.getSubmittedAt()),
                 TeachingTime.format(prep.getSubmittedAt()),
-                TeachingTime.format(prep.getConfirmedAt()));
+                TeachingTime.format(prep.getConfirmedAt()),
+                TeachingTime.format(prep.getUpdatedAt()));
     }
 
     /**
-     * 详情里的建议只返回最近一次送审产生的批次，保证「建议回到对应送审版」；
-     * 历史建议通过 GET /lesson-preps/{prepId}/reviews 全量查询。
+     * 详情里的建议只返回「最近一次送审」这一轮产生的批次，保证建议回到对应送审版；
+     * 本轮没有产生建议时返回空，而不是回退到上一轮旧建议。历史建议通过
+     * GET /lesson-preps/{prepId}/reviews 全量查询。
      */
-    private List<LessonPrepView.ReviewView> latestReviewBatch(Long prepId) {
-        List<LessonPrepView.ReviewView> all = listReviews(prepId);
-        if (all.isEmpty()) {
+    private List<LessonPrepView.ReviewView> latestReviewBatch(Long prepId, LocalDateTime submittedAt) {
+        if (submittedAt == null) {
             return List.of();
         }
-        String lastCreatedAt = all.get(all.size() - 1).createdAt();
-        List<LessonPrepView.ReviewView> batch = new ArrayList<>();
-        for (int i = all.size() - 1; i >= 0 && all.get(i).createdAt().equals(lastCreatedAt); i--) {
-            batch.add(0, all.get(i));
-        }
-        return batch;
+        return reviewMapper.selectList(Wrappers.<LessonReviewEntity>lambdaQuery()
+                        .eq(LessonReviewEntity::getPrepId, prepId)
+                        .ge(LessonReviewEntity::getCreatedAt, submittedAt)
+                        .orderByAsc(LessonReviewEntity::getCreatedAt)
+                        .orderByAsc(LessonReviewEntity::getId))
+                .stream()
+                .map(this::toReviewView)
+                .toList();
     }
 
     private List<LessonPrepView.ReviewView> listReviews(Long prepId) {
@@ -402,14 +418,18 @@ public class LessonPrepService {
                         .orderByAsc(LessonReviewEntity::getCreatedAt)
                         .orderByAsc(LessonReviewEntity::getId))
                 .stream()
-                .map(review -> new LessonPrepView.ReviewView(
-                        TeachingIds.str(review.getId()),
-                        review.getReviewType(),
-                        review.getContent(),
-                        review.getLate() != null && review.getLate() == 1,
-                        TeachingIds.str(review.getMaterialId()),
-                        TeachingTime.format(review.getCreatedAt())))
+                .map(this::toReviewView)
                 .toList();
+    }
+
+    private LessonPrepView.ReviewView toReviewView(LessonReviewEntity review) {
+        return new LessonPrepView.ReviewView(
+                TeachingIds.str(review.getId()),
+                review.getReviewType(),
+                review.getContent(),
+                review.getLate() != null && review.getLate() == 1,
+                TeachingIds.str(review.getMaterialId()),
+                TeachingTime.format(review.getCreatedAt()));
     }
 
     private LessonPrepView.MaterialView toMaterialView(LessonMaterialEntity material) {

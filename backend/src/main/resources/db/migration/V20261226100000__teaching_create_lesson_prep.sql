@@ -1,6 +1,8 @@
 -- 甲06：备课与资料确认（PRD 3.6 / A11、T03、I03）。
 -- 一个班级一份备课包；资料每次上传形成一版，送审记送审版快照，老师确认记确认版快照。
 -- 确认版形成后再送审产生的建议标记 late=1，只挂到新送审版，不改写确认版。
+-- 版本号 V20261226100000 晚于 main 已合并的 V20261226090000（#46），避免已有库启动报「已解析迁移未应用」。
+-- 本批迁移按 PR 合并顺序占用末位序号：14/17 已由 #46 使用，18 号本批未占用（丙 #43 若也改号需避开 100000）。
 CREATE TABLE academic_lesson_prep (
     id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '备课包主键',
     prep_no             VARCHAR(32)     NOT NULL COMMENT '业务编号 BP-yyyyMMdd-NNN',
@@ -13,7 +15,7 @@ CREATE TABLE academic_lesson_prep (
     submitted_snapshot  TEXT            NULL     COMMENT '送审版快照：materialType -> materialId 的 JSON',
     confirmed_at        DATETIME(3)     NULL     COMMENT '确认时间',
     confirmed_snapshot  TEXT            NULL     COMMENT '确认版快照 JSON；迟到建议不覆盖',
-    version             INT UNSIGNED    NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
+    version             INT UNSIGNED    NOT NULL DEFAULT 0 COMMENT '内容版本号（预留；当前以唯一键 version_no + 事务保证并发，不参与乐观锁）',
     created_by          BIGINT UNSIGNED NOT NULL COMMENT '创建人',
     created_at          DATETIME(3)     NOT NULL,
     updated_by          BIGINT UNSIGNED NULL     COMMENT '最后修改人',

@@ -23,7 +23,8 @@ public record LessonPrepView(
         Map<String, String> confirmedSnapshot,
         List<ReviewView> reviews,
         String submittedAt,
-        String confirmedAt) {
+        String confirmedAt,
+        String updatedAt) {
 
     public record MaterialView(
             String id,

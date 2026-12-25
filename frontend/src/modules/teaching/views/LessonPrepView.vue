@@ -15,8 +15,9 @@ import type { LessonPrepMaterialView, LessonPrepReviewView, LessonPrepView } fro
 
 const MATERIAL_TYPES = [
   { value: 'LESSON_PLAN', label: '教案' },
+  { value: 'DOC', label: '文档' },
   { value: 'SLIDE', label: '课件' },
-  { value: 'VIDEO', label: '录屏' },
+  { value: 'OTHER', label: '其他' },
 ];
 
 const STATUS_LABELS: Record<string, string> = {
@@ -181,6 +182,17 @@ function snapshotName(id: string | undefined): string {
   return material ? material.fileName : `资料 #${id}`;
 }
 
+/** 已送审后只有补交了新材料（updatedAt > submittedAt）才允许重送，避免误触重复送审。 */
+function canResubmit(): boolean {
+  if (!prep.value) {
+    return false;
+  }
+  if (prep.value.status !== 'SUBMITTED') {
+    return true;
+  }
+  return !!prep.value.updatedAt && !!prep.value.submittedAt && prep.value.updatedAt > prep.value.submittedAt;
+}
+
 function latestList(): LessonPrepMaterialView[] {
   if (!prep.value) {
     return [];
@@ -242,7 +254,7 @@ onMounted(loadClasses);
           <span v-if="prep.submittedAt"> · 送审时间 {{ prep.submittedAt }}</span>
           <span v-if="prep.confirmedAt"> · 确认时间 {{ prep.confirmedAt }}</span>
         </p>
-        <el-button type="primary" :loading="loading" :disabled="prep.status === 'SUBMITTED'" @click="submitPrep">
+        <el-button type="primary" :loading="loading" :disabled="!canResubmit()" @click="submitPrep">
           送审
         </el-button>
         <el-button
@@ -262,7 +274,7 @@ onMounted(loadClasses);
             <el-option v-for="item in MATERIAL_TYPES" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
           <el-input v-model="uploadForm.fileName" placeholder="文件名，如 第一版课件.pptx" style="width: 260px" />
-          <el-input v-model="uploadForm.fileId" placeholder="附件文件编号（可选）" style="width: 220px" />
+          <el-input v-model="uploadForm.fileId" placeholder="附件登记编号（可选，仅登记不校验文件）" style="width: 260px" />
           <el-button :loading="loading" @click="uploadMaterial">上传</el-button>
         </div>
       </el-card>

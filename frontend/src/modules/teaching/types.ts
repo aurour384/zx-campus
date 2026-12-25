@@ -292,6 +292,8 @@ export interface LessonPrepView {
   reviews: LessonPrepReviewView[];
   submittedAt: string | null;
   confirmedAt: string | null;
+  /** 备课包最近更新时间，用于判断送审后是否又补交了新材料（可重送）。 */
+  updatedAt: string | null;
 }
 
 export interface LessonPrepCreateRequest {
