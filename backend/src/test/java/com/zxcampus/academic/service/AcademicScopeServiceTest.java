@@ -5,24 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.zxcampus.academic.dto.ClassView;
 import com.zxcampus.academic.dto.RosterView;
-import com.zxcampus.academic.entity.ClassEntity;
-import com.zxcampus.academic.entity.SessionEntity;
-import com.zxcampus.academic.entity.StudentEntity;
-import com.zxcampus.academic.entity.TeacherEntity;
-import com.zxcampus.academic.entity.TeachingAssignmentEntity;
-import com.zxcampus.academic.entity.TrainingPlanEntity;
 import com.zxcampus.academic.mapper.ClassMapper;
-import com.zxcampus.academic.mapper.SessionMapper;
-import com.zxcampus.academic.mapper.StudentMapper;
-import com.zxcampus.academic.mapper.TeacherMapper;
-import com.zxcampus.academic.mapper.TeachingAssignmentMapper;
-import com.zxcampus.academic.mapper.TrainingPlanMapper;
 import com.zxcampus.common.api.ApiException;
+import com.zxcampus.platform.mapper.PlatformScopeMapper;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
+import com.zxcampus.platform.service.PlatformAccessService;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,40 +27,20 @@ import org.springframework.http.HttpStatus;
 @ExtendWith(MockitoExtension.class)
 class AcademicScopeServiceTest {
 
-    @Mock private TeacherMapper teacherMapper;
-    @Mock private StudentMapper studentMapper;
     @Mock private ClassMapper classMapper;
-    @Mock private TrainingPlanMapper planMapper;
-    @Mock private TeachingAssignmentMapper assignmentMapper;
-    @Mock private SessionMapper sessionMapper;
     @Mock private AcademicDirectoryService directoryService;
+    @Mock private PlatformScopeMapper scopeMapper;
 
     private AcademicScopeService service;
 
     @BeforeEach
     void setUp() {
         service = new AcademicScopeService(
-                teacherMapper, studentMapper, classMapper, planMapper,
-                assignmentMapper, sessionMapper, directoryService);
+                classMapper, directoryService, new PlatformAccessService(scopeMapper));
     }
 
     private static PlatformUserPrincipal principal(Long accountId, String role) {
         return new PlatformUserPrincipal(accountId, "u" + accountId, "hash", "用户", "ACTIVE", List.of(role));
-    }
-
-    private static TeacherEntity teacher(Long id, String accountId) {
-        TeacherEntity teacher = new TeacherEntity();
-        teacher.setId(id);
-        teacher.setAccountId(accountId);
-        teacher.setStatus("ACTIVE");
-        return teacher;
-    }
-
-    private static TrainingPlanEntity plan(Long id, Long classId) {
-        TrainingPlanEntity plan = new TrainingPlanEntity();
-        plan.setId(id);
-        plan.setClassId(classId);
-        return plan;
     }
 
     @Test
@@ -79,36 +51,29 @@ class AcademicScopeServiceTest {
 
         assertThat(service.visibleClassIds(admin)).isNull();
         assertThat(service.listVisibleClasses(admin)).isEqualTo(all);
+        verify(scopeMapper, org.mockito.Mockito.times(2)).findAllActiveClassIds();
+        verifyNoInteractions(classMapper);
     }
 
     @Test
-    void teacherOnlySeesClassesFromAssignmentsAndSessions() {
+    void teacherUsesPlatformScopeOfHeadTeacherAndActiveAssignment() {
         PlatformUserPrincipal teacher = principal(2001L, "TEACHER");
-        when(teacherMapper.selectOne(any())).thenReturn(teacher(2001L, "2001"));
-        TeachingAssignmentEntity assignment = new TeachingAssignmentEntity();
-        assignment.setTrainingPlanId(7002L);
-        assignment.setTeacherId(2001L);
-        assignment.setStatus("ACTIVE");
-        when(assignmentMapper.selectList(any())).thenReturn(List.of(assignment));
-        when(planMapper.selectById(7002L)).thenReturn(plan(7002L, 1001L));
-        SessionEntity session = new SessionEntity();
-        session.setClassId(1001L);
-        session.setTeacherId(2001L);
-        when(sessionMapper.selectList(any())).thenReturn(List.of(session));
+        when(scopeMapper.findTeacherClassIds("2001")).thenReturn(List.of(1001L, 1002L));
         when(classMapper.selectList(any())).thenReturn(List.of());
 
-        assertThat(service.visibleClassIds(teacher)).isEqualTo(Set.of(1001L));
+        assertThat(service.visibleClassIds(teacher)).isEqualTo(Set.of(1001L, 1002L));
         assertThat(service.listVisibleClasses(teacher)).isEmpty();
         verify(classMapper).selectList(any());
     }
 
     @Test
-    void headTeacherWithoutAssignmentCannotReadOtherClassRoster() {
+    void headTeacherWithoutAssignmentCanReadOwnClassRosterButNotOtherClass() {
         PlatformUserPrincipal teacher = principal(2002L, "TEACHER");
-        when(teacherMapper.selectOne(any())).thenReturn(teacher(2002L, "2002"));
-        when(assignmentMapper.selectList(any())).thenReturn(List.of());
-        when(sessionMapper.selectList(any())).thenReturn(List.of());
+        when(scopeMapper.findTeacherClassIds("2002")).thenReturn(List.of(1002L));
+        RosterView roster = org.mockito.Mockito.mock(RosterView.class);
+        when(directoryService.getRoster(eq("1002"))).thenReturn(roster);
 
+        assertThat(service.getScopedRoster(teacher, "1002")).isSameAs(roster);
         assertThatThrownBy(() -> service.getScopedRoster(teacher, "1001"))
                 .isInstanceOf(ApiException.class)
                 .satisfies(ex -> {
@@ -120,23 +85,34 @@ class AcademicScopeServiceTest {
     @Test
     void unboundTeacherSeesNothing() {
         PlatformUserPrincipal teacher = principal(9999L, "TEACHER");
-        when(teacherMapper.selectOne(any())).thenReturn(null);
+        when(scopeMapper.findTeacherClassIds("9999")).thenReturn(List.of());
 
         assertThat(service.visibleClassIds(teacher)).isEmpty();
         assertThat(service.listVisibleClasses(teacher)).isEmpty();
+        verifyNoInteractions(classMapper);
     }
 
     @Test
     void studentOnlySeesOwnClass() {
         PlatformUserPrincipal student = principal(3001L, "STUDENT");
-        StudentEntity entity = new StudentEntity();
-        entity.setId(3001L);
-        entity.setAccountId("3001");
-        entity.setClassId(1001L);
-        entity.setStatus("ACTIVE");
-        when(studentMapper.selectOne(any())).thenReturn(entity);
+        when(scopeMapper.findStudentClassId("3001")).thenReturn(1001L);
 
         assertThat(service.visibleClassIds(student)).isEqualTo(Set.of(1001L));
+    }
+
+    @Test
+    void studentWithoutActiveClassSeesNothing() {
+        PlatformUserPrincipal student = principal(3002L, "STUDENT");
+        when(scopeMapper.findStudentClassId("3002")).thenReturn(null);
+
+        assertThat(service.visibleClassIds(student)).isEmpty();
+    }
+
+    @Test
+    void nullPrincipalSeesNothing() {
+        assertThat(service.visibleClassIds(null)).isEmpty();
+        assertThat(service.listVisibleClasses(null)).isEmpty();
+        verifyNoInteractions(scopeMapper, classMapper, directoryService);
     }
 
     @Test
