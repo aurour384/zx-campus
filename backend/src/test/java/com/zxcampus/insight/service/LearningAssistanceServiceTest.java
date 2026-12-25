@@ -136,6 +136,20 @@ class LearningAssistanceServiceTest {
     }
 
     @Test
+    void realCapabilityResultDoesNotLabelGapsAsSimulated() {
+        capabilityPort.enqueue(AiCapabilityResult.succeeded(false, "真实结果：已按选定材料完成匹配"));
+
+        LearningAssistResultView result = service.jobMatch(new LearningAssistRequest(
+                "student-01", "student-01", "job-backend-01", null,
+                List.of("course-01"), null));
+
+        assertThat(result.simulated()).isFalse();
+        assertThat(result.resultText()).isEqualTo("真实结果：已按选定材料完成匹配");
+        assertThat(result.evidenceGaps()).doesNotContain("模拟");
+        assertThat(result.evidenceGaps()).contains("岗位要求相关").contains("不引用同学作品或整班录屏");
+    }
+
+    @Test
     void capabilityFailureReturnsBadGatewayWithoutSavingRecord() {
         capabilityPort.enqueue(AiCapabilityResult.failed(true, "TIMEOUT", "模拟：服务超时"));
 

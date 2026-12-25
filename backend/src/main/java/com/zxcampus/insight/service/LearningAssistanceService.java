@@ -139,9 +139,10 @@ public class LearningAssistanceService {
         }
         String basis = "仅使用本次选定材料：" + String.join("、", materials)
                 + (positionTitle != null ? "；岗位：" + positionTitle + "（来源：" + positionSource + "）" : "");
+        String gapsPrefix = result.simulated() ? "（模拟）" : "";
         String gaps = needsRequirement
-                ? "（模拟）与岗位要求相关但未在所选材料中找到佐证的经历不会写成事实；不引用同学作品或整班录屏。"
-                : "（模拟）未在所选材料中找到佐证的经历不会写成事实；不引用同学作品或整班录屏。";
+                ? gapsPrefix + "与岗位要求相关但未在所选材料中找到佐证的经历不会写成事实；不引用同学作品或整班录屏。"
+                : gapsPrefix + "未在所选材料中找到佐证的经历不会写成事实；不引用同学作品或整班录屏。";
         LearningAssistRecord saved = repository.save(new LearningAssistRecord(
                 null, studentId, viewerId, serviceType, positionRef, jobRequirement, materialText,
                 inputText, result.output(), basis, gaps, result.simulated(), now()));
