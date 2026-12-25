@@ -16,9 +16,12 @@ import com.zxcampus.platform.security.PlatformUserPrincipal;
 import com.zxcampus.teaching.dto.BatchSummaryView;
 import com.zxcampus.teaching.dto.BatchView;
 import com.zxcampus.teaching.dto.PendingSubmissionView;
+import com.zxcampus.teaching.dto.SubmissionView;
 import com.zxcampus.teaching.service.AssignmentBatchService;
 import com.zxcampus.teaching.service.AssignmentSubmissionService;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -33,9 +36,9 @@ import org.springframework.stereotype.Component;
  * 真实批次适配器：复用乙（teaching）公开服务读取批次、接收名单与提交记录，不直连教学域表。
  * 仅在 zx.insight.batch.source=teaching 时启用，结果 simulated=false、dataSource=TEACHING；
  * 默认（sample）仍由 {@link SampleBatchRecordAdapter} 提供样例数据。
- * 范围沿用乙当前负责教师（班主任）规则：教师只能看到本人负责班级的批次；
- * 管理员全量查看待乙/丁接口开放；审核结论（通过/退回的时间与意见）待乙 D3 审核接口，
- * 当前按提交状态映射结果、决定时间留空（不参与首次批改耗时统计）。
+ * 范围沿用乙当前负责教师（班主任）规则：教师只能看到本人负责班级的批次；管理员全量查看待乙/丁接口开放。
+ * 审核结论（通过/退回、决定时间与意见）复用乙 D3 {@link AssignmentSubmissionService#detail} 的审核历史
+ * （{@code versions[].reviews}），每个版本取未被改判覆盖的最新一轮；审核时间参与首次批改平均耗时统计。
  */
 @Component
 @Primary
@@ -102,11 +105,23 @@ public class TeachingBatchRecordQueryAdapter implements BatchRecordQueryPort {
         String className = classView == null ? batch.classId() : classView.name();
         String courseName = courseName(batch.courseVersionId(), courseById);
 
-        Map<String, List<SubmissionRecord>> submissionsByStudent = new HashMap<>();
+        Map<String, List<PendingSubmissionView>> pendingByStudent = new HashMap<>();
         for (PendingSubmissionView submission : submissionService.listForTeacher(principal, batchId, null)) {
-            submissionsByStudent.computeIfAbsent(submission.studentId(), key -> new ArrayList<>())
-                    .add(new SubmissionRecord(
-                            submission.versionNo(), submission.submittedAt(), mapReview(submission.status())));
+            pendingByStudent.computeIfAbsent(submission.studentId(), key -> new ArrayList<>()).add(submission);
+        }
+        Map<String, List<SubmissionRecord>> submissionsByStudent = new HashMap<>();
+        for (Map.Entry<String, List<PendingSubmissionView>> entry : pendingByStudent.entrySet()) {
+            Map<Integer, ReviewRecord> reviewsByVersion = loadReviewHistory(principal, batchId, entry.getValue());
+            submissionsByStudent.put(entry.getKey(), entry.getValue().stream()
+                    .sorted(Comparator.comparingInt(PendingSubmissionView::versionNo))
+                    .map(submission -> {
+                        ReviewRecord review = reviewsByVersion.get(submission.versionNo());
+                        if (review == null) {
+                            review = mapReview(submission.status());
+                        }
+                        return new SubmissionRecord(submission.versionNo(), submission.submittedAt(), review);
+                    })
+                    .toList());
         }
         List<ReceiverRecord> receivers = batch.receivers() == null ? List.of()
                 : batch.receivers().stream()
@@ -127,18 +142,53 @@ public class TeachingBatchRecordQueryAdapter implements BatchRecordQueryPort {
     }
 
     /**
-     * 乙当前只实现首次提交（状态 SUBMITTED）；PASSED/RETURNED 的审核时间与意见待乙 D3 审核接口。
-     * 决定时间缺失时不计入首次批改平均耗时，待接口到位后补上 decidedAt 与 comment。
+     * 读取该生在该批的审核历史：仅对存在 PASSED/RETURNED 提交的学生调用一次乙 detail（返回全部版本与每版审核），
+     * 每个版本取未被改判覆盖（supersededByReviewId 为空）的最新一轮，带出决定时间与意见。
+     */
+    private Map<Integer, ReviewRecord> loadReviewHistory(
+            PlatformUserPrincipal principal, String batchId, List<PendingSubmissionView> submissions) {
+        Optional<PendingSubmissionView> reviewed = submissions.stream()
+                .filter(submission -> "PASSED".equalsIgnoreCase(submission.status())
+                        || "RETURNED".equalsIgnoreCase(submission.status()))
+                .max(Comparator.comparingInt(PendingSubmissionView::versionNo));
+        if (reviewed.isEmpty()) {
+            return Map.of();
+        }
+        SubmissionView detail = submissionService.detail(principal, batchId, reviewed.get().submissionId());
+        Map<Integer, ReviewRecord> reviewsByVersion = new HashMap<>();
+        if (detail == null || detail.versions() == null) {
+            return reviewsByVersion;
+        }
+        for (SubmissionView.Version version : detail.versions()) {
+            if (version.reviews() == null) {
+                continue;
+            }
+            version.reviews().stream()
+                    .filter(review -> review.supersededByReviewId() == null)
+                    .max(Comparator.comparingInt(SubmissionView.Review::roundNo))
+                    .map(review -> toReviewRecord(review.decision(), review.reviewedAt(), review.comment()))
+                    .ifPresent(review -> reviewsByVersion.put(version.versionNo(), review));
+        }
+        return reviewsByVersion;
+    }
+
+    /**
+     * 兜底映射：审核历史不可用或提交尚未审核时按提交状态映射结果（决定时间与意见留空，不计入首次批改耗时）。
      */
     static ReviewRecord mapReview(String status) {
-        if (status == null) {
+        return toReviewRecord(status, null, null);
+    }
+
+    static ReviewRecord toReviewRecord(String decision, OffsetDateTime decidedAt, String comment) {
+        if (decision == null) {
             return null;
         }
-        return switch (status.toUpperCase(Locale.ROOT)) {
-            case "PASSED" -> new ReviewRecord(ReviewRecord.ReviewResult.PASSED, null, null);
-            case "RETURNED" -> new ReviewRecord(ReviewRecord.ReviewResult.RETURNED, null, null);
+        ReviewRecord.ReviewResult result = switch (decision.toUpperCase(Locale.ROOT)) {
+            case "PASSED" -> ReviewRecord.ReviewResult.PASSED;
+            case "RETURNED" -> ReviewRecord.ReviewResult.RETURNED;
             default -> null;
         };
+        return result == null ? null : new ReviewRecord(result, decidedAt, comment);
     }
 
     private static void requireTeacherViewer(PlatformUserPrincipal principal) {
