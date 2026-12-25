@@ -11,6 +11,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 登录/操作审计：只记录行为摘要，不记录密码、会话令牌或文件内容。 */
 @Service
@@ -22,6 +24,8 @@ public class PlatformAuditLogService {
         this.auditLogMapper = auditLogMapper;
     }
 
+    /** 独立事务提交审计：业务事务随后抛异常回滚时，DENIED 等拒绝类审计行仍保留。 */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(
             Long actorAccountId,
             String actorUsername,

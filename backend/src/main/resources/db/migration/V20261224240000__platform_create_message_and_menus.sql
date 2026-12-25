@@ -17,9 +17,10 @@ CREATE TABLE platform_message (
     CONSTRAINT fk_message_recipient FOREIGN KEY (recipient_account_id) REFERENCES platform_account (id) ON DELETE RESTRICT
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '消息/待办：已读不等于办结，action_path 为深链';
 
+-- 避开甲 PR #37（V20261225090000）占用的菜单 13，本模块使用 15、16
 INSERT INTO platform_menu (id, parent_id, code, name, path, sort_order, status)
-VALUES (13, NULL, 'platform.messages', '消息与待办', '/platform/messages', 52, 'ENABLED'),
-       (14, NULL, 'platform.audit_logs', '操作日志', '/platform/audit-logs', 53, 'ENABLED');
+VALUES (15, NULL, 'platform.messages', '消息与待办', '/platform/messages', 52, 'ENABLED'),
+       (16, NULL, 'platform.audit_logs', '操作日志', '/platform/audit-logs', 53, 'ENABLED');
 
 INSERT INTO platform_role_menu (role_id, menu_id)
-VALUES (1, 13), (1, 14), (2, 13), (3, 13);
+VALUES (1, 15), (1, 16), (2, 15), (3, 15);
