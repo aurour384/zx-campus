@@ -1,7 +1,9 @@
 package com.zxcampus.academic.controller;
 
 import com.zxcampus.academic.dto.CoursePublicationView;
+import com.zxcampus.academic.dto.AcademicCourseCompareViews.CourseVersionCompareView;
 import com.zxcampus.academic.dto.CourseVersionRequest;
+import com.zxcampus.academic.dto.CourseVersionRevisionView;
 import com.zxcampus.academic.dto.CourseVersionView;
 import com.zxcampus.academic.dto.OutlineImportRequest;
 import com.zxcampus.academic.dto.OutlineImportView;
@@ -78,5 +80,18 @@ public class AcademicCourseController {
     @GetMapping("/{courseVersionId}/publication")
     public CoursePublicationView publication(@PathVariable String courseVersionId) {
         return service.getPublication(courseVersionId);
+    }
+
+    /** 甲03 换版：从已发布版本生成修订稿（DRAFT，编码 4001-v2），旧版本及其绑定的班级不受影响。 */
+    @PostMapping("/{courseVersionId}/revisions")
+    public ResponseEntity<CourseVersionRevisionView> revise(@PathVariable String courseVersionId) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.reviseCourseVersion(courseVersionId));
+    }
+
+    /** 甲03 换版对比：以 ?with= 指定要对照的版本，按名称路径给出增删改、移动与课时差异。 */
+    @GetMapping("/{courseVersionId}/compare")
+    public CourseVersionCompareView compare(@PathVariable String courseVersionId,
+            @RequestParam("with") String withVersionId) {
+        return service.compareCourseVersions(courseVersionId, withVersionId);
     }
 }

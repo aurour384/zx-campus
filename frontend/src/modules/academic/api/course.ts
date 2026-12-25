@@ -2,6 +2,8 @@ import { http } from '@/api/http';
 import type {
   CoursePublicationView,
   CourseVersionRequest,
+  CourseVersionCompareView,
+  CourseVersionRevisionView,
   CourseVersionView,
   OutlineExportFilter,
   OutlineImportRequest,
@@ -71,6 +73,26 @@ export async function publishCourseVersion(courseVersionId: string): Promise<Cou
 export async function fetchPublication(courseVersionId: string): Promise<CoursePublicationView> {
   const { data } = await http.get<CoursePublicationView>(
     `/academic/course-versions/${encodeURIComponent(courseVersionId)}/publication`,
+  );
+  return data;
+}
+
+/** 甲03 换版：从已发布版本生成修订稿（DRAFT，编码如 4001-v2），旧版本与绑定旧版的班级不受影响。 */
+export async function reviseCourseVersion(courseVersionId: string): Promise<CourseVersionRevisionView> {
+  const { data } = await http.post<CourseVersionRevisionView>(
+    `/academic/course-versions/${encodeURIComponent(courseVersionId)}/revisions`,
+  );
+  return data;
+}
+
+/** 甲03 换版对比：按名称路径对齐两个版本，给出增删改、移动与课时差异。 */
+export async function compareCourseVersions(
+  courseVersionId: string,
+  withVersionId: string,
+): Promise<CourseVersionCompareView> {
+  const { data } = await http.get<CourseVersionCompareView>(
+    `/academic/course-versions/${encodeURIComponent(courseVersionId)}/compare`,
+    { params: { with: withVersionId } },
   );
   return data;
 }

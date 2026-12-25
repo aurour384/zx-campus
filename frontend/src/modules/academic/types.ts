@@ -145,6 +145,71 @@ export interface CoursePublicationView {
   publishedAt: string | null;
 }
 
+/** 甲03 换版：从已发布版本复制出的修订稿（DRAFT）。 */
+export interface CourseVersionRevisionView {
+  courseVersionId: string;
+  versionCode: string;
+  name: string;
+  status: string;
+  sourceCourseVersionId: string;
+  sourceVersionCode: string;
+  copiedItems: number;
+  items: OutlineItemView[];
+  createdAt: string;
+}
+
+/** 甲03 换版对比：目录项差异类型。 */
+export type OutlineDiffType = 'ADDED' | 'REMOVED' | 'MOVED' | 'MODIFIED' | 'UNCHANGED';
+
+export interface CourseVersionRef {
+  courseVersionId: string;
+  versionCode: string;
+  name: string;
+  status: string;
+  publishedAt: string | null;
+}
+
+/** 版本课时汇总：只统计参与发布的目录项，与整稿发布同一口径。 */
+export interface CourseVersionSummary {
+  stageCount: number;
+  topicCount: number;
+  chapterCount: number;
+  lessonCount: number;
+  totalHours: number;
+}
+
+export interface OutlineFieldChange {
+  field: 'standardHours' | 'coreTechnology' | 'status' | 'aiReviewed' | string;
+  baseValue: string | null;
+  targetValue: string | null;
+}
+
+export interface OutlineDiffEntry {
+  changeType: OutlineDiffType;
+  level: OutlineLevel;
+  name: string;
+  path: string;
+  basePath: string | null;
+  targetPath: string | null;
+  changedFields: OutlineFieldChange[];
+}
+
+export interface CourseVersionCompareView {
+  base: CourseVersionRef;
+  target: CourseVersionRef;
+  baseSummary: CourseVersionSummary;
+  targetSummary: CourseVersionSummary;
+  hoursDelta: number;
+  counts: {
+    added: number;
+    removed: number;
+    moved: number;
+    modified: number;
+    unchanged: number;
+  };
+  changes: OutlineDiffEntry[];
+}
+
 export interface TrainingPlanView {
   trainingPlanId: string;
   classId: string;
