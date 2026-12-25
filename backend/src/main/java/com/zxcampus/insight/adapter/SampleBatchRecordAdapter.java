@@ -12,6 +12,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,9 +20,11 @@ import org.springframework.stereotype.Component;
  * 批次 6500（统计口径样例）与 6600（零接收）的编号、学生编号、提交与审核时间对齐
  * docs/teaching/samples/statistics-contract.json：20 人接收，16 人提交过，其中 2 次补交，
  * 共 18 次提交，12 人通过；提交率 80%、通过率 60%。学生姓名与 Sxxxx 学号为演示占位。
- * 待 teaching 模块提供真实查询接口后替换为真实适配器。
+ * 默认启用（application.yml 中 zx.insight.batch.source 默认 sample），保持演示/验收的 6500/6600 口径；
+ * zx.insight.batch.source=teaching 时切换为 {@link TeachingBatchRecordQueryAdapter} 读取真实批次。
  */
 @Component
+@ConditionalOnProperty(prefix = "zx.insight.batch", name = "source", havingValue = "sample")
 public class SampleBatchRecordAdapter implements BatchRecordQueryPort {
 
     public static final String SAMPLE_BATCH_ID = "6500";
