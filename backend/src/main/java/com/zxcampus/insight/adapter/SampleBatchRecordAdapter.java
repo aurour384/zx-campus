@@ -20,8 +20,8 @@ import org.springframework.stereotype.Component;
  * 批次 6500（统计口径样例）与 6600（零接收）的编号、学生编号、提交与审核时间对齐
  * docs/teaching/samples/statistics-contract.json：20 人接收，16 人提交过，其中 2 次补交，
  * 共 18 次提交，12 人通过；提交率 80%、通过率 60%。学生姓名与 Sxxxx 学号为演示占位。
- * 默认已由 {@link TeachingBatchRecordQueryAdapter} 接管真实批次读取；
- * 仅在 zx.insight.batch.source=sample 时作为显式回退启用。
+ * 默认启用（application.yml 中 zx.insight.batch.source 默认 sample），保持演示/验收的 6500/6600 口径；
+ * zx.insight.batch.source=teaching 时切换为 {@link TeachingBatchRecordQueryAdapter} 读取真实批次。
  */
 @Component
 @ConditionalOnProperty(prefix = "zx.insight.batch", name = "source", havingValue = "sample")
