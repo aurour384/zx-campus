@@ -31,9 +31,12 @@ class RecordingEvaluationServiceTest {
 
     private final InMemoryRecordingEvaluationRepository repository = new InMemoryRecordingEvaluationRepository();
     private final StubCapabilityPort capabilityPort = new StubCapabilityPort();
+    private final InMemoryAiTaskRepository taskRepository = new InMemoryAiTaskRepository();
+    private final Clock clock = Clock.fixed(Instant.parse("2026-12-23T10:00:00Z"), ZoneId.of("Asia/Shanghai"));
+    private final AiTaskService taskService = new AiTaskService(
+            taskRepository, Runnable::run, null, java.time.Duration.ofSeconds(120), clock);
     private final RecordingEvaluationService service = new RecordingEvaluationService(
-            repository, capabilityPort,
-            Clock.fixed(Instant.parse("2026-12-23T10:00:00Z"), ZoneId.of("Asia/Shanghai")));
+            repository, capabilityPort, taskService, clock);
 
     @Test
     void transcriptThenEvaluationRecordsSourceAndStatus() {

@@ -35,8 +35,12 @@ class AiInvocationServiceTest {
 
     private final InMemoryAiInvocationRepository repository = new InMemoryAiInvocationRepository();
     private final StubCapabilityPort capabilityPort = new StubCapabilityPort();
+    private final InMemoryAiTaskRepository taskRepository = new InMemoryAiTaskRepository();
+    private final Clock clock = Clock.fixed(Instant.parse("2026-12-23T08:00:00Z"), ZoneId.of("Asia/Shanghai"));
+    private final AiTaskService taskService = new AiTaskService(
+            taskRepository, Runnable::run, null, java.time.Duration.ofSeconds(120), clock);
     private final AiInvocationService service = new AiInvocationService(
-            repository, capabilityPort, Clock.fixed(Instant.parse("2026-12-23T08:00:00Z"), ZoneId.of("Asia/Shanghai")));
+            repository, capabilityPort, taskService, clock);
 
     @Test
     void createRecordsTraceFieldsAndSimulatedResult() {
@@ -58,6 +62,8 @@ class AiInvocationServiceTest {
         assertThat(detail.attempts().get(0).status()).isEqualTo("SUCCEEDED");
         assertThat(detail.attempts().get(0).output()).isEqualTo("模拟结果：备课检查");
         assertThat(detail.attempts().get(0).simulated()).isTrue();
+        assertThat(detail.taskId()).isNotNull();
+        assertThat(taskService.task(Long.parseLong(detail.taskId())).status()).isEqualTo("SUCCEEDED");
     }
 
     @Test
@@ -199,17 +205,16 @@ class AiInvocationServiceTest {
     }
 
     @Test
-    void concurrentAttemptNumberConflictIsReportedAsConflict() {
+    void concurrentAttemptNumberConflictIsRecordedAsFailure() {
         capabilityPort.enqueue(AiCapabilityResult.succeeded(true, "模拟结果"));
         repository.failNextAttemptSaveWithConflict();
 
-        assertThatThrownBy(() -> service.create(request("LESSON_PLAN", "plan-12", "v1.0")))
-                .isInstanceOf(ApiException.class)
-                .satisfies(ex -> {
-                    ApiException api = (ApiException) ex;
-                    assertThat(api.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(api.getCode()).isEqualTo("AI_ATTEMPT_CONFLICT");
-                });
+        AiInvocationDetailView detail = service.create(request("LESSON_PLAN", "plan-12", "v1.0"));
+
+        assertThat(detail.invocation().status()).isEqualTo("FAILED");
+        assertThat(detail.invocation().errorCode()).isEqualTo("AI_ATTEMPT_CONFLICT");
+        assertThat(detail.invocation().errorMessage()).contains("并发");
+        assertThat(detail.attempts()).isEmpty();
     }
 
     @Test
