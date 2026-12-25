@@ -35,4 +35,21 @@ public interface AcademicLookupMapper {
 
     @Select("SELECT id FROM academic_student WHERE class_id = #{classId} AND status = 'ACTIVE' ORDER BY student_no")
     List<Long> findStudentIdsByClass(@Param("classId") Long classId);
+
+    @Select("SELECT name FROM academic_class WHERE id = #{classId}")
+    String findClassName(@Param("classId") Long classId);
+
+    @Select("SELECT class_id FROM academic_session WHERE id = #{sessionId}")
+    Long findSessionClassId(@Param("sessionId") Long sessionId);
+
+    @Select("""
+            SELECT o.course_version_id
+            FROM academic_session s
+            JOIN academic_course_outline_item o ON o.id = s.outline_item_id
+            WHERE s.id = #{sessionId}
+            """)
+    Long findSessionCourseVersionId(@Param("sessionId") Long sessionId);
+
+    @Select("SELECT name FROM academic_course_version WHERE id = #{courseVersionId}")
+    String findCourseVersionName(@Param("courseVersionId") Long courseVersionId);
 }

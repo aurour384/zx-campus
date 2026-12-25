@@ -3,6 +3,7 @@ package com.zxcampus.teaching;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -47,6 +48,11 @@ class TeachingFlowIntegrationTest {
 
     @BeforeEach
     void resetAndSeed() {
+        jdbcTemplate.update("DELETE FROM teaching_question_followup");
+        jdbcTemplate.update("DELETE FROM teaching_class_question");
+        jdbcTemplate.update("DELETE FROM teaching_job_material");
+        jdbcTemplate.update("DELETE FROM teaching_job_position");
+        jdbcTemplate.update("DELETE FROM insight_learning_assist_record");
         jdbcTemplate.update("DELETE FROM assignment_submission_item");
         jdbcTemplate.update("DELETE FROM submission_review");
         // previous_submission_id 自引用外键，补交链必须先删新版本再删旧版本。
@@ -356,6 +362,245 @@ class TeachingFlowIntegrationTest {
         Integer reviews = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM submission_review WHERE submission_id = ?", Integer.class, Long.parseLong(submissionId));
         assertThat(reviews).isZero();
+    }
+
+    /** D4 乙06 联合检查：疑问只供本人、负责老师、授权管理者查看；跟进追加记录且评教关闭仍可记录。 */
+    @Test
+    void classQuestionVisibleOnlyToOwnerTeacherAndAdminAndFollowUpAppends() throws Exception {
+        MockHttpSession student = login("student");
+        MvcResult asked = mockMvc.perform(post("/api/v1/teaching/class-questions")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"knowledgePoint":"事务隔离","content":"可重复读为什么仍会幻读"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.studentId").value("3001"))
+                .andExpect(jsonPath("$.classId").value("1001"))
+                .andExpect(jsonPath("$.courseVersionId").value("4001"))
+                .andExpect(jsonPath("$.followups.length()").value(0))
+                .andReturn();
+        String questionId = JsonPath.read(
+                asked.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.questionId");
+
+        mockMvc.perform(get("/api/v1/teaching/class-questions/mine").session(student))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        MockHttpSession teacher = login("teacher");
+        mockMvc.perform(get("/api/v1/teaching/class-questions").param("classId", "1001").session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].content").value("可重复读为什么仍会幻读"));
+
+        MockHttpSession otherTeacher = login("teacher2");
+        mockMvc.perform(get("/api/v1/teaching/class-questions").param("classId", "1001").session(otherTeacher))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_CLASS_TEACHER"));
+
+        MockHttpSession student2 = login("student2");
+        mockMvc.perform(get("/api/v1/teaching/class-questions/" + questionId).session(student2))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_QUESTION_OWNER"));
+
+        mockMvc.perform(post("/api/v1/teaching/class-questions/" + questionId + "/followups")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"下次课用 MVCC 版本链讲幻读"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("FOLLOWED"))
+                .andExpect(jsonPath("$.followups.length()").value(1))
+                .andExpect(jsonPath("$.followups[0].teacherId").value("2001"));
+
+        mockMvc.perform(get("/api/v1/teaching/class-questions/mine").session(student))
+                .andExpect(jsonPath("$[0].status").value("FOLLOWED"))
+                .andExpect(jsonPath("$[0].followups[0].content").value("下次课用 MVCC 版本链讲幻读"));
+
+        MockHttpSession admin = login("admin");
+        mockMvc.perform(get("/api/v1/teaching/class-questions").session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        mockMvc.perform(post("/api/v1/teaching/class-questions/" + questionId + "/followups")
+                        .session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"管理员不代老师跟进"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ROLE_NOT_ALLOWED"));
+    }
+
+    /** D4 乙07 联合检查：岗位维护、本人材料选择与移除、自填要求、岗位撤下后仍可匹配。 */
+    @Test
+    void jobPositionAndMaterialSelectionSupportSelfRequirementAndDisable() throws Exception {
+        MockHttpSession admin = login("admin");
+        MvcResult created = mockMvc.perform(post("/api/v1/teaching/job-positions")
+                        .session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"Java 后端开发实习生","source":"校园招聘平台",
+                                 "duties":"参与教学平台后端接口开发与测试","skillRequirements":"Java、Spring Boot、MySQL"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ENABLED"))
+                .andReturn();
+        String positionId = JsonPath.read(
+                created.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.positionId");
+
+        MockHttpSession teacher = login("teacher");
+        mockMvc.perform(post("/api/v1/teaching/job-positions")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"越权岗位","source":"校园招聘平台","duties":"职责","skillRequirements":"要求"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ROLE_NOT_ALLOWED"));
+
+        mockMvc.perform(post("/api/v1/teaching/progress/students/3001/learned")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classId":"1001","learned":true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.learned").value(true));
+
+        MockHttpSession student = login("student");
+        mockMvc.perform(get("/api/v1/teaching/job-materials/catalog").session(student))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].materialType").value("COURSE_PROGRESS"))
+                .andExpect(jsonPath("$[0].refId").value("4001"))
+                .andExpect(jsonPath("$[0].label").value("课程已学：4001"));
+
+        MvcResult selected = mockMvc.perform(post("/api/v1/teaching/job-materials")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"materialType":"COURSE_PROGRESS","refId":"4001"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.label").value("课程已学：4001"))
+                .andReturn();
+        String materialId = JsonPath.read(
+                selected.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.materialId");
+
+        mockMvc.perform(delete("/api/v1/teaching/job-materials/" + materialId).session(student).with(csrf()))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/teaching/job-materials/mine").session(student))
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mockMvc.perform(post("/api/v1/teaching/job-materials")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"materialType":"COURSE_PROGRESS","refId":"4001"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.materialId").value(materialId));
+
+        mockMvc.perform(post("/api/v1/teaching/job-materials/match")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"materialIds\":[\"" + materialId + "\"]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_REQUIREMENT_MISSING"));
+
+        mockMvc.perform(post("/api/v1/teaching/job-materials/match")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"positionId\":\"" + positionId + "\",\"materialIds\":[\"" + materialId + "\"]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.positionTitle").value("Java 后端开发实习生"))
+                .andExpect(jsonPath("$.positionSource").value("校园招聘平台"))
+                .andExpect(jsonPath("$.materials[0]").value("课程已学：4001"))
+                .andExpect(jsonPath("$.evidenceBasis").exists())
+                .andExpect(jsonPath("$.simulated").value(true));
+
+        mockMvc.perform(get("/api/v1/teaching/job-materials/matches").session(student))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        mockMvc.perform(patch("/api/v1/teaching/job-positions/" + positionId)
+                        .session(admin).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"Java 后端开发实习生","source":"校园招聘平台",
+                                 "duties":"参与教学平台后端接口开发与测试","skillRequirements":"Java、Spring Boot、MySQL",
+                                 "status":"DISABLED"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DISABLED"));
+
+        mockMvc.perform(post("/api/v1/teaching/job-materials/match")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"positionId\":\"" + positionId + "\",\"materialIds\":[\"" + materialId + "\"]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("JOB_POSITION_UNAVAILABLE"));
+
+        mockMvc.perform(post("/api/v1/teaching/job-materials/match")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"jobRequirement\":\"Java 基础与 SQL\",\"materialIds\":[\"" + materialId + "\"]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.jobRequirement").value("Java 基础与 SQL"));
+
+        MockHttpSession student2 = login("student2");
+        mockMvc.perform(delete("/api/v1/teaching/job-materials/" + materialId).session(student2).with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_MATERIAL_OWNER"));
+    }
+
+    /** D4 乙01/乙05 联合检查：作业通过和回看历史都不改变课程已学，已学只由负责老师确认。 */
+    @Test
+    void assignmentPassedDoesNotChangeCourseLearnedState() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        MvcResult recorded = mockMvc.perform(post("/api/v1/teaching/sessions/5001/records")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classId":"1001","actualStartAt":"2026-12-26T09:00:00+08:00",
+                                 "actualEndAt":"2026-12-26T11:00:00+08:00","actualContent":"事务与索引"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String recordId = JsonPath.read(
+                recorded.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.recordId");
+
+        mockMvc.perform(post("/api/v1/teaching/session-records/" + recordId + "/students/3002/completion")
+                        .session(teacher).with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.completed").value(true));
+
+        String batchId = createBatch(teacher, List.of("3002"), "SINGLE_STUDENT", futureDueAt());
+        publish(teacher, batchId);
+        MockHttpSession student2 = login("student2");
+        String submissionId = submitAssignment(student2, batchId, mineItemIds(student2), "作业正文");
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + submissionId + "/reviews")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"PASSED","comment":"作业完成度好"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.decision").value("PASSED"));
+
+        mockMvc.perform(get("/api/v1/teaching/progress/students/3002").session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.learned").value(false));
+        mockMvc.perform(get("/api/v1/teaching/progress/me").session(student2))
+                .andExpect(jsonPath("$.learned").value(false));
+
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + submissionId)
+                        .session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PASSED"))
+                .andExpect(jsonPath("$.versions.length()").value(1));
+        mockMvc.perform(get("/api/v1/teaching/progress/students/3002").session(teacher))
+                .andExpect(jsonPath("$.learned").value(false));
+
+        mockMvc.perform(post("/api/v1/teaching/progress/students/3001/learned")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classId":"1001","learned":true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.learned").value(true));
+        mockMvc.perform(get("/api/v1/teaching/progress/students/3002").session(teacher))
+                .andExpect(jsonPath("$.learned").value(false));
+
+        Integer learnedRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM teaching_course_student_progress WHERE learned_flag = 1", Integer.class);
+        assertThat(learnedRows).isEqualTo(1);
     }
 
     private String futureDueAt() {

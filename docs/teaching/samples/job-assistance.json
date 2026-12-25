@@ -1,0 +1,160 @@
+{
+  "contract": "乙 D4 课堂疑问与求职材料/岗位（乙06、乙07）",
+  "version": "2026-12-26",
+  "owners": {
+    "businessApi": "乙 · 许旺东",
+    "jobPositionPort": "丙07 通过 JobPositionQueryPort 读取，默认 source=teaching",
+    "classQuestionEntry": "甲06 备课入口按 classId + courseVersionId/sessionId 查询"
+  },
+  "endpoints": {
+    "askQuestion": "POST /api/v1/teaching/class-questions",
+    "myQuestions": "GET /api/v1/teaching/class-questions/mine",
+    "teacherQuestions": "GET /api/v1/teaching/class-questions?classId=&courseVersionId=&sessionId=&status=",
+    "followUp": "POST /api/v1/teaching/class-questions/{questionId}/followups",
+    "positions": "GET/POST /api/v1/teaching/job-positions; PATCH /api/v1/teaching/job-positions/{positionId}",
+    "materialCatalog": "GET /api/v1/teaching/job-materials/catalog",
+    "materialSelect": "POST /api/v1/teaching/job-materials; DELETE /api/v1/teaching/job-materials/{materialId}",
+    "match": "POST /api/v1/teaching/job-materials/match",
+    "matchHistory": "GET /api/v1/teaching/job-materials/matches"
+  },
+  "classQuestion": {
+    "askRequest": {
+      "courseVersionId": "4001",
+      "sessionId": "5001",
+      "knowledgePoint": "事务隔离",
+      "content": "可重复读为什么仍会幻读"
+    },
+    "askResponse": {
+      "questionId": "9101",
+      "classId": "1001",
+      "className": "软件1班",
+      "courseVersionId": "4001",
+      "sessionId": "5001",
+      "knowledgePoint": "事务隔离",
+      "studentId": "3001",
+      "studentName": "陈思宁",
+      "content": "可重复读为什么仍会幻读",
+      "status": "OPEN",
+      "createdAt": "2026-12-26T02:00:00Z",
+      "followups": []
+    },
+    "followUpRequest": {
+      "content": "下次课用 MVCC 版本链讲幻读"
+    },
+    "followUpResponse": {
+      "questionId": "9101",
+      "status": "FOLLOWED",
+      "followups": [
+        {
+          "followupId": "9201",
+          "teacherId": "2001",
+          "teacherName": "张豪",
+          "content": "下次课用 MVCC 版本链讲幻读",
+          "createdAt": "2026-12-26T03:00:00Z"
+        }
+      ]
+    },
+    "visibility": {
+      "ownerStudent": "可查看本人全部疑问与跟进",
+      "classTeacher": "仅班主任或甲04 已生效分工的教师可查本班疑问并跟进",
+      "admin": "可按授权查询全部疑问，不能代老师跟进",
+      "evaluationIndependent": "不读取评教开关；评教关闭时仍可记录与跟进"
+    }
+  },
+  "jobPosition": {
+    "createRequest": {
+      "title": "Java 后端开发实习生",
+      "source": "校园招聘平台",
+      "duties": "参与教学平台后端接口开发与测试",
+      "skillRequirements": "Java、Spring Boot、MySQL、接口测试"
+    },
+    "createResponse": {
+      "positionId": "5",
+      "title": "Java 后端开发实习生",
+      "source": "校园招聘平台",
+      "duties": "参与教学平台后端接口开发与测试",
+      "skillRequirements": "Java、Spring Boot、MySQL、接口测试",
+      "status": "ENABLED",
+      "updatedAt": "2026-12-26T01:00:00Z"
+    },
+    "disableRequest": {
+      "title": "Java 后端开发实习生",
+      "source": "校园招聘平台",
+      "duties": "参与教学平台后端接口开发与测试",
+      "skillRequirements": "Java、Spring Boot、MySQL、接口测试",
+      "status": "DISABLED"
+    },
+    "portContract": {
+      "port": "com.zxcampus.insight.port.JobPositionQueryPort",
+      "positionRef": "teaching_job_position.id 的字符串形式",
+      "onlyEnabled": true,
+      "simulated": false
+    }
+  },
+  "jobMaterial": {
+    "catalogResponse": [
+      {
+        "materialType": "COURSE_PROGRESS",
+        "refId": "4001",
+        "label": "课程已学：Web 开发",
+        "detail": "2026-12-25T01:00:00Z"
+      },
+      {
+        "materialType": "SUBMISSION",
+        "refId": "9001",
+        "label": "需求文档作业 · V2",
+        "detail": "PASSED · 2026-12-25T02:00:00Z"
+      }
+    ],
+    "selectRequest": {
+      "materialType": "COURSE_PROGRESS",
+      "refId": "4001"
+    },
+    "selectResponse": {
+      "materialId": "8001",
+      "materialType": "COURSE_PROGRESS",
+      "refId": "4001",
+      "label": "课程已学：Web 开发",
+      "createdAt": "2026-12-26T01:30:00Z"
+    },
+    "remove": "DELETE /api/v1/teaching/job-materials/8001 → 204；再次选入会恢复同一条记录"
+  },
+  "jobMatch": {
+    "requestWithPosition": {
+      "positionId": "5",
+      "materialIds": ["8001"]
+    },
+    "requestWithSelfRequirement": {
+      "jobRequirement": "Java 基础与 SQL",
+      "materialIds": ["8001"]
+    },
+    "response": {
+      "id": 1,
+      "positionId": "5",
+      "positionTitle": "Java 后端开发实习生",
+      "positionSource": "校园招聘平台",
+      "jobRequirement": "Java、Spring Boot、MySQL、接口测试",
+      "materials": ["课程已学：Web 开发"],
+      "resultText": "（模拟）匹配结果",
+      "evidenceBasis": "仅使用本次选定材料：课程已学：Web 开发；岗位：Java 后端开发实习生（来源：校园招聘平台）",
+      "evidenceGaps": "（模拟）与岗位要求相关但未在所选材料中找到佐证的经历不会写成事实",
+      "simulated": true,
+      "createdAt": "2026-12-26T02:30:00Z"
+    }
+  },
+  "errorCodes": {
+    "SESSION_NOT_IN_CLASS": "403 只能对本班场次记录疑问",
+    "QUESTION_NOT_FOUND": "404 疑问不存在",
+    "NOT_QUESTION_OWNER": "403 只能查看本人的课堂疑问",
+    "NOT_CLASS_TEACHER": "403 非本班负责老师",
+    "CLASS_REQUIRED": "400 教师查询疑问未指定班级",
+    "ROLE_NOT_ALLOWED": "403 非管理员维护岗位 / 非教师跟进疑问",
+    "JOB_POSITION_NOT_FOUND": "404 岗位不存在",
+    "JOB_POSITION_UNAVAILABLE": "409 岗位已撤下，不能再发起匹配",
+    "MATERIAL_NOT_OWNED": "403 只能选择本人已学课程或本人作品",
+    "MATERIAL_NOT_SELECTED": "403 材料不存在或已移除",
+    "NOT_MATERIAL_OWNER": "403 只能移除本人的求职材料",
+    "JOB_REQUIREMENT_MISSING": "400 平台岗位与自填要求都为空",
+    "LEARNING_ASSIST_FAILED": "502 丙07 辅助服务失败，保留原因可重试"
+  }
+}

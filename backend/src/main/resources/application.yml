@@ -45,6 +45,10 @@ logging:
     level: "%5p [%X{traceId:-}]"
 
 zx:
+  teaching:
+    job:
+      # teaching：乙07 维护的平台岗位（默认，真实表）；sample：回退丙07 的样例岗位适配器
+      source: ${ZX_TEACHING_JOB_SOURCE:teaching}
   insight:
     batch:
       # sample：样例适配器（默认，批次 6500/6600）；teaching：接入乙真实批次与提交（按负责教师范围）

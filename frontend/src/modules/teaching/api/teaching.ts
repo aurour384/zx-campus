@@ -2,6 +2,11 @@ import { http } from '@/api/http';
 import type {
   BatchSummary,
   BatchView,
+  ClassQuestionView,
+  JobMatchView,
+  JobMaterialCandidateView,
+  JobMaterialView,
+  JobPositionView,
   MyAssignmentView,
   PendingSubmissionView,
   SessionRecordView,
@@ -202,5 +207,111 @@ export async function reviewSubmission(
     `/teaching/assignment-batches/${encodeURIComponent(batchId)}/submissions/${encodeURIComponent(submissionId)}/reviews`,
     request,
   );
+  return data;
+}
+
+export interface ClassQuestionRequest {
+  courseVersionId?: string;
+  sessionId?: string;
+  knowledgePoint?: string;
+  content: string;
+}
+
+export async function askQuestion(request: ClassQuestionRequest): Promise<ClassQuestionView> {
+  const { data } = await http.post<ClassQuestionView>('/teaching/class-questions', request);
+  return data;
+}
+
+export async function fetchMyQuestions(): Promise<ClassQuestionView[]> {
+  const { data } = await http.get<ClassQuestionView[]>('/teaching/class-questions/mine');
+  return data;
+}
+
+export async function fetchClassQuestions(params: {
+  classId?: string;
+  courseVersionId?: string;
+  sessionId?: string;
+  status?: string;
+}): Promise<ClassQuestionView[]> {
+  const { data } = await http.get<ClassQuestionView[]>('/teaching/class-questions', { params });
+  return data;
+}
+
+export async function followUpQuestion(
+  questionId: string,
+  content: string,
+): Promise<ClassQuestionView> {
+  const { data } = await http.post<ClassQuestionView>(
+    `/teaching/class-questions/${encodeURIComponent(questionId)}/followups`,
+    { content },
+  );
+  return data;
+}
+
+export interface JobPositionRequest {
+  title: string;
+  source: string;
+  duties: string;
+  skillRequirements: string;
+  status?: string;
+}
+
+export async function fetchJobPositions(): Promise<JobPositionView[]> {
+  const { data } = await http.get<JobPositionView[]>('/teaching/job-positions');
+  return data;
+}
+
+export async function createJobPosition(request: JobPositionRequest): Promise<JobPositionView> {
+  const { data } = await http.post<JobPositionView>('/teaching/job-positions', request);
+  return data;
+}
+
+export async function updateJobPosition(
+  positionId: string,
+  request: JobPositionRequest,
+): Promise<JobPositionView> {
+  const { data } = await http.patch<JobPositionView>(
+    `/teaching/job-positions/${encodeURIComponent(positionId)}`,
+    request,
+  );
+  return data;
+}
+
+export async function fetchJobMaterialCatalog(): Promise<JobMaterialCandidateView[]> {
+  const { data } = await http.get<JobMaterialCandidateView[]>('/teaching/job-materials/catalog');
+  return data;
+}
+
+export async function fetchMyJobMaterials(): Promise<JobMaterialView[]> {
+  const { data } = await http.get<JobMaterialView[]>('/teaching/job-materials/mine');
+  return data;
+}
+
+export async function selectJobMaterial(
+  materialType: string,
+  refId: string,
+): Promise<JobMaterialView> {
+  const { data } = await http.post<JobMaterialView>('/teaching/job-materials', {
+    materialType,
+    refId,
+  });
+  return data;
+}
+
+export async function removeJobMaterial(materialId: string): Promise<void> {
+  await http.delete(`/teaching/job-materials/${encodeURIComponent(materialId)}`);
+}
+
+export async function matchJob(request: {
+  positionId?: string;
+  jobRequirement?: string;
+  materialIds: string[];
+}): Promise<JobMatchView> {
+  const { data } = await http.post<JobMatchView>('/teaching/job-materials/match', request);
+  return data;
+}
+
+export async function fetchMyJobMatches(): Promise<JobMatchView[]> {
+  const { data } = await http.get<JobMatchView[]>('/teaching/job-materials/matches');
   return data;
 }
