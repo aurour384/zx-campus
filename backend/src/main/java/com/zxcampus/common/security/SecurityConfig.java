@@ -69,6 +69,12 @@ public class SecurityConfig {
                                 "/api/v1/academic/classes",
                                 "/api/v1/academic/classes/*/roster")
                         .hasAnyRole("ADMIN", "TEACHER")
+                        // 甲05 老师查收下发资料：放行教师/管理员，具体班级范围由 AcademicResourceService 校验
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/academic/resources/deliveries",
+                                "/api/v1/academic/resources/deliveries/*")
+                        .hasAnyRole("ADMIN", "TEACHER")
                         // D2：教务管理写入口与账号/角色/菜单配置只允许当前活动角色为 ADMIN；
                         // 各业务模块的对象归属和班级范围仍由 platform 数据范围服务及业务域校验。
                         .requestMatchers(
