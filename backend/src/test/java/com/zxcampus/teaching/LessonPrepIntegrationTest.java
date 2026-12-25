@@ -62,15 +62,15 @@ class LessonPrepIntegrationTest {
         jdbcTemplate.update("DELETE FROM academic_session");
         jdbcTemplate.update("DELETE FROM academic_training_plan");
         jdbcTemplate.update("DELETE FROM academic_student WHERE id IN (3001, 3002)");
-        jdbcTemplate.update("DELETE FROM academic_class WHERE id IN (1001)");
+        jdbcTemplate.update("DELETE FROM academic_class WHERE id IN (9201)");
         jdbcTemplate.update("DELETE FROM academic_teacher WHERE id IN (2001)");
         jdbcTemplate.update("DELETE FROM platform_account_role WHERE account_id IN (1, 2001)");
         jdbcTemplate.update("DELETE FROM platform_account WHERE id IN (1, 2001)");
-        jdbcTemplate.update("DELETE FROM academic_course_version WHERE id IN (4001)");
+        jdbcTemplate.update("DELETE FROM academic_course_version WHERE id IN (9201)");
 
         jdbcTemplate.update("""
                 INSERT INTO academic_course_version (id, version_code, name, status, published_at, created_at, updated_at)
-                VALUES (4001, '4001', '旧版课程', 'PUBLISHED', NOW(3), NOW(3), NOW(3))
+                VALUES (9201, '9201', '旧版课程', 'PUBLISHED', NOW(3), NOW(3), NOW(3))
                 """);
         String hash = passwordEncoder.encode(SAMPLE_PASSWORD);
         seedAccount(2001L, "teacher", hash, "张豪", "TEACHER");
@@ -82,7 +82,7 @@ class LessonPrepIntegrationTest {
         jdbcTemplate.update("""
                 INSERT INTO academic_class
                     (id, class_code, name, head_teacher_id, course_version_id, status, created_at, updated_at)
-                VALUES (1001, 'ZX-2026-A', '软件1班', 2001, 4001, 'ACTIVE', NOW(3), NOW(3))
+                VALUES (9201, 'ZX-2026-LP', '软件1班', 2001, 9201, 'ACTIVE', NOW(3), NOW(3))
                 """);
     }
 
@@ -93,7 +93,7 @@ class LessonPrepIntegrationTest {
         MvcResult created = mockMvc.perform(post("/api/v1/teaching/lesson-preps")
                         .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"classId":"1001","title":"第一次备课","requiredTypes":["LESSON_PLAN","SLIDE"]}
+                                {"classId":"9201","title":"第一次备课","requiredTypes":["LESSON_PLAN","SLIDE"]}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("DRAFT"))
@@ -133,7 +133,7 @@ class LessonPrepIntegrationTest {
         assertThat(confirmedSnapshot).containsOnlyKeys("LESSON_PLAN", "SLIDE");
 
         // 三份视图：送审版、最新版、确认版
-        mockMvc.perform(get("/api/v1/teaching/lesson-preps").session(teacher).param("classId", "1001"))
+        mockMvc.perform(get("/api/v1/teaching/lesson-preps").session(teacher).param("classId", "9201"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.submittedSnapshot").isMap())
                 .andExpect(jsonPath("$.confirmedSnapshot").isMap())
@@ -218,7 +218,7 @@ class LessonPrepIntegrationTest {
     private String createPrep(MockHttpSession teacher, String title) throws Exception {
         MvcResult created = mockMvc.perform(post("/api/v1/teaching/lesson-preps")
                         .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"classId\":\"1001\",\"title\":\"" + title
+                        .content("{\"classId\":\"9201\",\"title\":\"" + title
                                 + "\",\"requiredTypes\":[\"LESSON_PLAN\",\"SLIDE\"]}"))
                 .andExpect(status().isCreated())
                 .andReturn();

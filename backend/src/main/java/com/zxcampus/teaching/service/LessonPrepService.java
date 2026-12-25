@@ -18,6 +18,7 @@ import com.zxcampus.teaching.support.TeachingTime;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -79,7 +80,7 @@ public class LessonPrepService {
         Long classId = TeachingIds.parse(request.classId(), "classId");
         access.requireClassTeacher(principal, classId);
         List<String> required = normalizeRequired(request.requiredTypes());
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = now();
         LessonPrepEntity prep = findByClass(classId);
         if (prep == null) {
             prep = new LessonPrepEntity();
@@ -114,7 +115,7 @@ public class LessonPrepService {
         LessonPrepEntity prep = requirePrep(prepId);
         access.requireClassTeacher(principal, prep.getClassId());
         String type = normalizeType(request.materialType());
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = now();
         int nextVersion = latestVersion(prep.getId(), type) + 1;
         LessonMaterialEntity material = new LessonMaterialEntity();
         material.setPrepId(prep.getId());
@@ -146,7 +147,7 @@ public class LessonPrepService {
         List<String> required = requiredTypes(prep);
         boolean hasConfirmed = prep.getConfirmedSnapshot() != null;
         int lateFlag = hasConfirmed ? 1 : 0;
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = now();
 
         List<LessonReviewEntity> reviews = new ArrayList<>();
         for (String type : required) {
@@ -205,7 +206,7 @@ public class LessonPrepService {
             throw ApiException.badRequest("PREP_MATERIALS_INCOMPLETE",
                     "必交资料未齐（缺少：" + labels + "），补齐并重新送审后才能确认归档");
         }
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime now = now();
         prep.setStatus(STATUS_CONFIRMED);
         prep.setConfirmedAt(now);
         prep.setConfirmedSnapshot(prep.getSubmittedSnapshot());
@@ -310,6 +311,11 @@ public class LessonPrepService {
             }
         }
         return result;
+    }
+
+    /** 统一到毫秒：DB 列是 DATETIME(3)，查询参数若带纳秒会漏掉本轮刚写入的评审（CI 间歇失败根因）。 */
+    private LocalDateTime now() {
+        return LocalDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MILLIS);
     }
 
     private LessonReviewEntity review(Long prepId, Long materialId, String type, String content, int late, LocalDateTime now) {
