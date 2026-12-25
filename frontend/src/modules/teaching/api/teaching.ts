@@ -7,6 +7,7 @@ import type {
   JobMaterialCandidateView,
   JobMaterialView,
   JobPositionView,
+  LessonMaterialRequest,
   MyAssignmentView,
   PendingSubmissionView,
   SessionRecordView,
@@ -16,6 +17,9 @@ import type {
   SubmissionReceiptView,
   SubmissionReviewRequest,
   SubmissionReviewView,
+  LessonPrepCreateRequest,
+  LessonPrepReviewView,
+  LessonPrepView,
 } from '../types';
 
 export interface BatchItemRequest {
@@ -277,6 +281,28 @@ export async function updateJobPosition(
   return data;
 }
 
+/** 甲06：按班级查备课包；尚未创建时后端返回 404（PREP_NOT_FOUND）。 */
+export async function fetchLessonPrep(classId: string): Promise<LessonPrepView> {
+  const { data } = await http.get<LessonPrepView>('/teaching/lesson-preps', { params: { classId } });
+  return data;
+}
+
+export async function createLessonPrep(request: LessonPrepCreateRequest): Promise<LessonPrepView> {
+  const { data } = await http.post<LessonPrepView>('/teaching/lesson-preps', request);
+  return data;
+}
+
+export async function uploadLessonMaterial(
+  prepId: string,
+  request: LessonMaterialRequest,
+): Promise<LessonPrepView> {
+  const { data } = await http.post<LessonPrepView>(
+    `/teaching/lesson-preps/${encodeURIComponent(prepId)}/materials`,
+    request,
+  );
+  return data;
+}
+
 export async function fetchJobMaterialCatalog(): Promise<JobMaterialCandidateView[]> {
   const { data } = await http.get<JobMaterialCandidateView[]>('/teaching/job-materials/catalog');
   return data;
@@ -313,5 +339,26 @@ export async function matchJob(request: {
 
 export async function fetchMyJobMatches(): Promise<JobMatchView[]> {
   const { data } = await http.get<JobMatchView[]>('/teaching/job-materials/matches');
+  return data;
+}
+
+export async function submitLessonPrep(prepId: string): Promise<LessonPrepView> {
+  const { data } = await http.post<LessonPrepView>(
+    `/teaching/lesson-preps/${encodeURIComponent(prepId)}/submit`,
+  );
+  return data;
+}
+
+export async function confirmLessonPrep(prepId: string): Promise<LessonPrepView> {
+  const { data } = await http.post<LessonPrepView>(
+    `/teaching/lesson-preps/${encodeURIComponent(prepId)}/confirm`,
+  );
+  return data;
+}
+
+export async function fetchLessonReviews(prepId: string): Promise<LessonPrepReviewView[]> {
+  const { data } = await http.get<LessonPrepReviewView[]>(
+    `/teaching/lesson-preps/${encodeURIComponent(prepId)}/reviews`,
+  );
   return data;
 }
