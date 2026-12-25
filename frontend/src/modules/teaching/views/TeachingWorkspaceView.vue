@@ -13,11 +13,21 @@ import {
   fetchSessionRecords,
   fetchSessionStudents,
   fetchStudentProgress,
+  fetchSubmissionDetail,
   patchBatch,
   publishBatch,
   recordSession,
+  reviewSubmission,
 } from '../api/teaching';
-import type { BatchSummary, BatchView, PendingSubmissionView, SessionRecordView, SessionStudentView } from '../types';
+import type {
+  BatchSummary,
+  BatchView,
+  PendingSubmissionView,
+  SessionRecordView,
+  SessionStudentView,
+  SubmissionDetailView,
+  SubmissionReviewRequest,
+} from '../types';
 
 const classes = ref<ClassView[]>([]);
 const rosterStudents = ref<StudentView[]>([]);
@@ -61,6 +71,9 @@ const selectedBatch = ref<BatchView | null>(null);
 const pending = ref<PendingSubmissionView[]>([]);
 const pendingStatus = ref('SUBMITTED');
 const dueEdit = reactive({ dueAt: '', reason: '' });
+const submissionDetail = ref<SubmissionDetailView | null>(null);
+const reviewing = ref(false);
+const reviewForm = reactive({ comment: '', requiredFix: '' });
 
 function messageOf(err: unknown): string {
   return err instanceof Error && err.message ? err.message : '请求失败，请稍后重试';
@@ -275,6 +288,74 @@ async function saveDue(): Promise<void> {
     await loadBatches();
   } catch (err) {
     error.value = messageOf(err);
+  }
+}
+
+async function refreshDetail(): Promise<void> {
+  if (!selectedBatch.value || !submissionDetail.value) return;
+  submissionDetail.value = await fetchSubmissionDetail(
+    selectedBatch.value.batchId,
+    submissionDetail.value.submissionId,
+  );
+}
+
+async function openSubmission(submissionId: string): Promise<void> {
+  if (!selectedBatch.value) return;
+  error.value = '';
+  notice.value = '';
+  try {
+    submissionDetail.value = await fetchSubmissionDetail(selectedBatch.value.batchId, submissionId);
+    reviewForm.comment = '';
+    reviewForm.requiredFix = '';
+  } catch (err) {
+    error.value = messageOf(err);
+  }
+}
+
+async function openVersion(submissionId: string): Promise<void> {
+  if (!selectedBatch.value) return;
+  error.value = '';
+  try {
+    submissionDetail.value = await fetchSubmissionDetail(selectedBatch.value.batchId, submissionId);
+    reviewForm.comment = '';
+    reviewForm.requiredFix = '';
+  } catch (err) {
+    error.value = messageOf(err);
+  }
+}
+
+async function submitReview(decision: SubmissionReviewRequest['decision']): Promise<void> {
+  if (!selectedBatch.value || !submissionDetail.value) return;
+  error.value = '';
+  notice.value = '';
+  if (!reviewForm.comment.trim()) {
+    error.value = '请填写审核意见';
+    return;
+  }
+  if (decision === 'RETURNED' && !reviewForm.requiredFix.trim()) {
+    error.value = '退回时必须写明需补齐的材料';
+    return;
+  }
+  reviewing.value = true;
+  try {
+    const review = await reviewSubmission(selectedBatch.value.batchId, submissionDetail.value.submissionId, {
+      decision,
+      comment: reviewForm.comment.trim(),
+      requiredFix: reviewForm.requiredFix.trim() || undefined,
+    });
+    notice.value =
+      decision === 'PASSED'
+        ? `V${review.versionNo} 已通过（第 ${review.roundNo} 轮结论）`
+        : `V${review.versionNo} 已退回，学生可据此补交（第 ${review.roundNo} 轮结论）`;
+    reviewForm.comment = '';
+    reviewForm.requiredFix = '';
+    await refreshDetail();
+    await loadPending();
+    await loadBatches();
+  } catch (err) {
+    error.value = messageOf(err);
+  } finally {
+    reviewing.value = false;
   }
 }
 
@@ -510,8 +591,109 @@ onMounted(async () => {
             <el-table-column label="首次" width="80">
               <template #default="{ row }">{{ row.firstSubmission ? '是' : '否' }}</template>
             </el-table-column>
+            <el-table-column label="操作" width="120">
+              <template #default="{ row }">
+                <el-button size="small" data-test="open-submission" @click="openSubmission(row.submissionId)">
+                  查看与审核
+                </el-button>
+              </template>
+            </el-table-column>
           </el-table>
           <p v-if="pending.length === 0" class="empty">暂无符合条件的提交</p>
+
+          <div v-if="submissionDetail" class="block" data-test="submission-detail">
+            <h4>
+              {{ submissionDetail.studentName }} · V{{ submissionDetail.versionNo }} ·
+              {{ submissionDetail.status === 'PASSED' ? '已通过' : submissionDetail.status === 'RETURNED' ? '已退回' : '待审核' }}
+            </h4>
+            <p class="empty">提交时间：{{ submissionDetail.submittedAt }}</p>
+            <p v-if="submissionDetail.summary" class="submission-text">说明：{{ submissionDetail.summary }}</p>
+            <p class="empty">
+              仓库：{{ submissionDetail.repoUrl ?? '—' }}　分支：{{ submissionDetail.branchUrl ?? '—' }}
+            </p>
+            <p class="empty">快照：{{ submissionDetail.snapshotSaved ? '已留存' : submissionDetail.snapshotNote }}</p>
+
+            <el-table :data="submissionDetail.items" size="small">
+              <el-table-column prop="itemName" label="交付项" width="160" />
+              <el-table-column label="内容">
+                <template #default="{ row }">
+                  {{ row.textContent ?? row.externalUrl ?? row.fileId ?? '—' }}
+                </template>
+              </el-table-column>
+            </el-table>
+
+            <h4>版本与审核历史</h4>
+            <div v-for="version in submissionDetail.versions" :key="version.submissionId" class="version-row">
+              <div class="version-head">
+                <el-button link type="primary" data-test="open-version" @click="openVersion(version.submissionId)">
+                  V{{ version.versionNo }}
+                </el-button>
+                <el-tag size="small" :type="version.status === 'PASSED' ? 'success' : version.status === 'RETURNED' ? 'danger' : 'warning'">
+                  {{ version.status }}
+                </el-tag>
+                <span class="empty">{{ version.submittedAt }}</span>
+              </div>
+              <p v-if="version.reviews.length === 0" class="empty">该版本暂无审核结论</p>
+              <div v-for="review in version.reviews" :key="review.reviewId" class="review-row">
+                <el-tag size="small" :type="review.decision === 'PASSED' ? 'success' : 'danger'">
+                  {{ review.decision === 'PASSED' ? '通过' : '退回' }} · 第 {{ review.roundNo }} 轮
+                </el-tag>
+                <span class="review-text">{{ review.comment }}</span>
+                <span v-if="review.requiredFix" class="empty">需补齐：{{ review.requiredFix }}</span>
+                <span class="empty">{{ review.reviewerName ?? review.reviewerId }} · {{ review.reviewedAt }}</span>
+                <el-tag v-if="review.supersededByReviewId" size="small" type="info">已被改判取代</el-tag>
+              </div>
+            </div>
+
+            <h4>下结论（仅作用于 V{{ submissionDetail.versionNo }}）</h4>
+            <el-alert
+              v-if="submissionDetail.latestReview"
+              class="hint"
+              type="warning"
+              :closable="false"
+              title="该版本已有结论，再次提交会作为改判新增一轮，旧结论保留并标记被取代。"
+            />
+            <el-form label-width="110px">
+              <el-form-item label="审核意见">
+                <el-input
+                  v-model="reviewForm.comment"
+                  type="textarea"
+                  :rows="2"
+                  placeholder="写清问题与需改进点；通过时写评语"
+                />
+              </el-form-item>
+              <el-form-item label="需补齐材料">
+                <el-input v-model="reviewForm.requiredFix" data-test="review-required-fix" placeholder="退回时必填" />
+              </el-form-item>
+              <el-form-item>
+                <el-button
+                  type="primary"
+                  :loading="reviewing"
+                  :disabled="!submissionDetail.latestVersion"
+                  data-test="review-pass"
+                  @click="submitReview('PASSED')"
+                >
+                  通过
+                </el-button>
+                <el-button
+                  type="danger"
+                  :loading="reviewing"
+                  :disabled="!submissionDetail.latestVersion"
+                  data-test="review-return"
+                  @click="submitReview('RETURNED')"
+                >
+                  退回并要求补交
+                </el-button>
+              </el-form-item>
+            </el-form>
+            <el-alert
+              v-if="!submissionDetail.latestVersion"
+              class="hint"
+              type="info"
+              :closable="false"
+              title="该版本已被补交版本取代，只能查看，不能再下结论。"
+            />
+          </div>
         </div>
       </el-tab-pane>
     </el-tabs>
@@ -572,6 +754,34 @@ onMounted(async () => {
 
 .empty {
   color: var(--zx-soft);
+  font-size: 13px;
+}
+
+.submission-text {
+  white-space: pre-wrap;
+  margin: 4px 0;
+}
+
+.version-row {
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--zx-line);
+}
+
+.version-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.review-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.review-text {
   font-size: 13px;
 }
 </style>

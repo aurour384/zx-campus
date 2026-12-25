@@ -218,7 +218,8 @@ class AssignmentBatchServiceTest {
         when(academicLookup.findClassCourseVersionId(1001L)).thenReturn(4001L);
         when(academicLookup.findStudentName(anyLong())).thenReturn("学生");
         when(academicLookup.findStudentClassId(anyLong())).thenReturn(1001L);
-        when(batchMapper.findMaxBatchNo(any())).thenReturn("AB-20261224-004");
+        when(batchMapper.findMaxBatchNo(any()))
+                .thenReturn("AB-" + todayKey() + "-004");
         when(batchMapper.insert(any(AssignmentBatchEntity.class))).thenAnswer(invocation -> {
             AssignmentBatchEntity entity = invocation.getArgument(0);
             entity.setId(101L);
@@ -237,15 +238,20 @@ class AssignmentBatchServiceTest {
         BatchView view = service.create(teacher, createRequest(List.of("3001")));
 
         assertThat(view.status()).isEqualTo("DRAFT");
-        assertThat(view.batchNo()).isEqualTo("AB-20261224-005");
+        assertThat(view.batchNo()).isEqualTo("AB-" + todayKey() + "-005");
         assertThat(view.receiverCount()).isZero();
         assertThat(view.items()).hasSize(1);
         verify(receiverMapper).insert(any(BatchReceiverEntity.class));
         verify(itemMapper).insert(any(BatchItemEntity.class));
     }
 
-    private BatchCreateRequest createRequest(List<String> receivers) {
-        return new BatchCreateRequest(
+    /** 批次号按当天日期生成，断言不能写死日期，否则跨日必红。 */
+    private static String todayKey() {
+        return java.time.LocalDate.now(com.zxcampus.teaching.support.TeachingTime.DISPLAY_ZONE)
+                .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+    }
+
+    private BatchCreateRequest createRequest(List<String> receivers) {        return new BatchCreateRequest(
                 "1001", "4001", null, "首次作业", "完成需求文档", null, null, null, null,
                 "WHOLE_CLASS", "2026-12-28T23:59:00+08:00",
                 List.of(new BatchCreateRequest.Item("REQ_DOC", "需求文档", "TEXT", true, 0, null)),

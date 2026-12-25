@@ -1,146 +1,253 @@
 {
-  "notice": "模拟样例，未接文件服务与真实登录；V1 与 V2 同时保留，审核结论只作用于对应版本",
-  "batchId": "6001",
-  "batchNo": "AB-20261224-001",
-  "classId": "1001",
-  "studentId": "3002",
-  "versions": [
+  "notice": "D3 按实际接口整理的审核样例（可直接作为丙统计与联调的输入）。所有 decision 只作用于对应版本；补交产生新版本，旧版本与旧结论不覆盖。",
+  "endpoints": [
     {
-      "submissionId": "7001",
-      "batchId": "6001",
-      "studentId": "3002",
-      "classId": "1001",
-      "versionNo": 1,
-      "status": "RETURNED",
-      "submittedAt": "2026-12-25T20:15:00+08:00",
-      "firstSubmissionFlag": true,
-      "previousSubmissionId": null,
-      "summary": "需求文档与原型初稿。",
-      "repoUrl": "https://example.com/zx-campus/student-3002",
-      "branchUrl": "https://example.com/zx-campus/student-3002/tree/feature/req-doc",
-      "snapshotSaved": false,
-      "snapshotNote": "仅记录分支地址，未留存提交时快照",
-      "latestReviewId": "8001",
-      "items": [
-        {
-          "batchItemId": "6101",
-          "itemCode": "REQ_DOC",
-          "itemType": "FILE",
-          "fileId": "9001",
-          "missingFlag": false
-        },
-        {
-          "batchItemId": "6102",
-          "itemCode": "PROTOTYPE",
-          "itemType": "FILE",
-          "fileId": "9002",
-          "missingFlag": false
-        },
-        {
-          "batchItemId": "6103",
-          "itemCode": "SUMMARY",
-          "itemType": "TEXT",
-          "textContent": "含模块划分与关键流程，原型覆盖三条主流程。",
-          "missingFlag": false
-        }
-      ]
+      "purpose": "学生首次提交 / 被退回后补交",
+      "method": "POST",
+      "path": "/api/v1/teaching/assignment-batches/{batchId}/submissions",
+      "request": {
+        "summary": "按退回意见补齐异常流程",
+        "repoUrl": "https://github.com/aurour384/zx-campus",
+        "branchUrl": "https://github.com/aurour384/zx-campus/tree/feat/student-3002-v2",
+        "items": [
+          { "batchItemId": "6101", "textContent": "需求文档正文（第二版）" },
+          {
+            "batchItemId": "6102",
+            "externalUrl": "https://github.com/aurour384/zx-campus/tree/feat/student-3002-v2"
+          }
+        ]
+      },
+      "response201": {
+        "submissionId": "7002",
+        "batchId": "6001",
+        "versionNo": 2,
+        "status": "SUBMITTED",
+        "submittedAt": "2026-12-25T14:05:00+08:00",
+        "snapshotSaved": false,
+        "snapshotNote": "仅记录分支地址，未留存当时的代码快照"
+      }
     },
     {
-      "submissionId": "7002",
-      "batchId": "6001",
-      "studentId": "3002",
-      "classId": "1001",
-      "versionNo": 2,
-      "status": "PASSED",
-      "submittedAt": "2026-12-26T14:05:00+08:00",
-      "firstSubmissionFlag": false,
-      "previousSubmissionId": "7001",
-      "summary": "按退回意见补齐异常流程与接口字段说明。",
-      "repoUrl": "https://example.com/zx-campus/student-3002",
-      "branchUrl": "https://example.com/zx-campus/student-3002/tree/feature/req-doc-v2",
-      "snapshotSaved": false,
-      "snapshotNote": "仅记录分支地址，未留存提交时快照",
-      "latestReviewId": "8002",
-      "items": [
-        {
-          "batchItemId": "6101",
-          "itemCode": "REQ_DOC",
-          "itemType": "FILE",
-          "fileId": "9003",
-          "missingFlag": false
-        },
-        {
-          "batchItemId": "6102",
-          "itemCode": "PROTOTYPE",
-          "itemType": "FILE",
-          "fileId": "9004",
-          "missingFlag": false
-        },
-        {
-          "batchItemId": "6103",
-          "itemCode": "SUMMARY",
-          "itemType": "TEXT",
-          "textContent": "补充异常流程两页与接口字段说明一页。",
-          "missingFlag": false
-        }
-      ]
+      "purpose": "教师退回 / 通过 / 改判（同一接口，对已下结论的版本再次提交即改判）",
+      "method": "POST",
+      "path": "/api/v1/teaching/assignment-batches/{batchId}/submissions/{submissionId}/reviews",
+      "request": {
+        "decision": "RETURNED",
+        "comment": "需求文档缺少异常流程，原型未覆盖登录失败场景。",
+        "requiredFix": "补充异常流程章节；原型增加登录失败与权限不足两个页面。"
+      }
+    },
+    {
+      "purpose": "查看某版本原件 + 该生该批全部版本 + 每版全部审核结论（乙05 历史回看）",
+      "method": "GET",
+      "path": "/api/v1/teaching/assignment-batches/{batchId}/submissions/{submissionId}"
+    },
+    {
+      "purpose": "学生待交列表，带最新结论与可否补交",
+      "method": "GET",
+      "path": "/api/v1/teaching/assignments/mine"
     }
   ],
-  "reviews": [
-    {
+  "samples": {
+    "reviewReturned": {
       "reviewId": "8001",
       "submissionId": "7001",
-      "batchId": "6001",
       "studentId": "3002",
       "versionNo": 1,
-      "reviewerId": "2001",
       "decision": "RETURNED",
       "comment": "需求文档缺少异常流程，原型未覆盖登录失败场景。",
       "requiredFix": "补充异常流程章节；原型增加登录失败与权限不足两个页面。",
       "roundNo": 1,
       "reviewedAt": "2026-12-25T21:40:00+08:00",
-      "supersededById": null
+      "reviewerId": "2001",
+      "reviewerName": "王老师",
+      "supersededByReviewId": null,
+      "supersededAt": null,
+      "submissionStatus": "RETURNED"
     },
-    {
+    "reviewPassed": {
       "reviewId": "8002",
       "submissionId": "7002",
-      "batchId": "6001",
       "studentId": "3002",
       "versionNo": 2,
-      "reviewerId": "2001",
       "decision": "PASSED",
       "comment": "已补齐退回事宜，异常流程与权限页完整。",
       "requiredFix": null,
       "roundNo": 1,
-      "reviewedAt": "2026-12-26T15:20:00+08:00",
-      "supersededById": null
+      "reviewedAt": "2026-12-25T15:20:00+08:00",
+      "reviewerId": "2001",
+      "reviewerName": "王老师",
+      "supersededByReviewId": null,
+      "supersededAt": null,
+      "submissionStatus": "PASSED"
+    },
+    "reviewRework": {
+      "reviewId": "8003",
+      "submissionId": "7002",
+      "studentId": "3002",
+      "versionNo": 2,
+      "decision": "RETURNED",
+      "comment": "复查后发现接口字段说明仍缺失，改判退回。",
+      "requiredFix": "补齐接口字段说明一节。",
+      "roundNo": 2,
+      "reviewedAt": "2026-12-25T16:10:00+08:00",
+      "reviewerId": "2001",
+      "reviewerName": "王老师",
+      "supersededByReviewId": null,
+      "supersededAt": null,
+      "submissionStatus": "RETURNED"
+    },
+    "submissionDetailV1AfterV2Passed": {
+      "submissionId": "7001",
+      "batchId": "6001",
+      "studentId": "3002",
+      "studentName": "李同学",
+      "classId": "1001",
+      "versionNo": 1,
+      "status": "RETURNED",
+      "submittedAt": "2026-12-25T20:15:00+08:00",
+      "summary": "需求文档与原型初稿。",
+      "repoUrl": "https://github.com/aurour384/zx-campus",
+      "branchUrl": "https://github.com/aurour384/zx-campus/tree/feat/student-3002",
+      "snapshotSaved": false,
+      "snapshotNote": "仅记录分支地址，未留存当时的代码快照",
+      "latestVersion": false,
+      "resubmittable": false,
+      "items": [
+        {
+          "batchItemId": "6101",
+          "itemCode": "REQ_DOC",
+          "itemName": "需求文档",
+          "itemType": "TEXT",
+          "textContent": "第一版需求文档正文",
+          "fileId": null,
+          "externalUrl": null,
+          "missing": false
+        }
+      ],
+      "versions": [
+        {
+          "submissionId": "7001",
+          "versionNo": 1,
+          "previousSubmissionId": null,
+          "status": "RETURNED",
+          "submittedAt": "2026-12-25T20:15:00+08:00",
+          "reviews": [
+            {
+              "reviewId": "8001",
+              "decision": "RETURNED",
+              "comment": "需求文档缺少异常流程，原型未覆盖登录失败场景。",
+              "requiredFix": "补充异常流程章节；原型增加登录失败与权限不足两个页面。",
+              "roundNo": 1,
+              "reviewedAt": "2026-12-25T21:40:00+08:00",
+              "reviewerId": "2001",
+              "reviewerName": "王老师",
+              "supersededByReviewId": null,
+              "supersededAt": null
+            }
+          ]
+        },
+        {
+          "submissionId": "7002",
+          "versionNo": 2,
+          "previousSubmissionId": "7001",
+          "status": "PASSED",
+          "submittedAt": "2026-12-25T14:05:00+08:00",
+          "reviews": [
+            {
+              "reviewId": "8002",
+              "decision": "PASSED",
+              "comment": "已补齐退回事宜，异常流程与权限页完整。",
+              "requiredFix": null,
+              "roundNo": 1,
+              "reviewedAt": "2026-12-25T15:20:00+08:00",
+              "reviewerId": "2001",
+              "reviewerName": "王老师",
+              "supersededByReviewId": null,
+              "supersededAt": null
+            }
+          ]
+        }
+      ],
+      "latestReview": {
+        "reviewId": "8001",
+        "decision": "RETURNED",
+        "comment": "需求文档缺少异常流程，原型未覆盖登录失败场景。",
+        "requiredFix": "补充异常流程章节；原型增加登录失败与权限不足两个页面。",
+        "roundNo": 1,
+        "reviewedAt": "2026-12-25T21:40:00+08:00",
+        "reviewerId": "2001",
+        "reviewerName": "王老师",
+        "supersededByReviewId": null,
+        "supersededAt": null
+      }
+    },
+    "myAssignmentsReturned": {
+      "batchId": "6001",
+      "batchNo": "AB-20261225-001",
+      "title": "需求文档与原型",
+      "taskDescription": "完成需求文档与可点击原型",
+      "scopeType": "WHOLE_CLASS",
+      "dueAt": "2026-12-28T23:59:00+08:00",
+      "publishedAt": "2026-12-25T09:00:00+08:00",
+      "mySubmissionId": "7001",
+      "mySubmissionStatus": "RETURNED",
+      "myVersionNo": 1,
+      "reviewDecision": "RETURNED",
+      "reviewComment": "需求文档缺少异常流程，原型未覆盖登录失败场景。",
+      "reviewRequiredFix": "补充异常流程章节；原型增加登录失败与权限不足两个页面。",
+      "reviewedAt": "2026-12-25T21:40:00+08:00",
+      "canResubmit": true,
+      "items": [
+        {
+          "batchItemId": "6101",
+          "itemCode": "REQ_DOC",
+          "itemName": "需求文档",
+          "itemType": "TEXT",
+          "required": true,
+          "remark": null
+        }
+      ]
     }
+  },
+  "statisticsRules": [
+    "通过率按「学生该批最新版本的有效结论」计：V1 RETURNED + V2 PASSED 记为 1 人已通过，不按结论条数算。",
+    "改判（roundNo > 1）只取最大轮次且 supersededByReviewId 为空的结论为有效结论，被取代的结论只用于展示审核轨迹。",
+    "补交次数 = 该生该批版本数 - 1；退回次数 = 有效结论为 RETURNED 的版本数。",
+    "作业通过不改课程已学（teaching_course_student_progress 需负责老师另行确认），统计时不要把 PASSED 直接当课程完成。"
   ],
-  "expectedChecks": [
+  "errorSamples": [
     {
-      "case": "重复点击补交",
-      "description": "V2 已是 SUBMITTED 时再次提交，唯一约束与事务校验兜底",
-      "expected": { "status": 409, "code": "SUBMISSION_STATUS_CONFLICT", "newVersionCreated": 0 }
+      "case": "待审核版本重复提交",
+      "expected": { "status": 409, "code": "SUBMISSION_ALREADY_EXISTS" }
     },
     {
-      "case": "非负责老师批改",
-      "description": "2002 老师审核 6001 批次的提交",
-      "expected": { "status": 403, "code": "REVIEW_NOT_ASSIGNED_TEACHER" }
+      "case": "已通过后再次提交",
+      "expected": { "status": 409, "code": "SUBMISSION_ALREADY_PASSED" }
     },
     {
-      "case": "参考仓库冒充个人作品",
-      "description": "提交时 repoUrl 等于批次 referenceRepoUrl",
-      "expected": { "status": 400, "code": "REFERENCE_REPO_NOT_ALLOWED" }
+      "case": "首次提交已过截止时间",
+      "expected": { "status": 409, "code": "DEADLINE_PASSED", "note": "被退回后的补交不受截止时间限制" }
+    },
+    {
+      "case": "非本班老师审核或查看提交",
+      "expected": { "status": 403, "code": "NOT_CLASS_TEACHER" }
+    },
+    {
+      "case": "审核已被补交取代的旧版本",
+      "expected": { "status": 409, "code": "SUBMISSION_SUPERSEDED" }
+    },
+    {
+      "case": "退回未写需补齐材料",
+      "expected": { "status": 400, "code": "REQUIRED_FIX_REQUIRED" }
     },
     {
       "case": "缺必交项提交",
-      "description": "只交需求文档，未交原型",
       "expected": { "status": 400, "code": "SUBMISSION_ITEM_MISSING", "missingItemCodes": ["PROTOTYPE"] }
     },
     {
-      "case": "通过后课程进度",
-      "description": "V2 通过后回查学生课程已学状态",
-      "expected": { "courseCompleted": false, "note": "作业通过不改课程已学，须负责老师另行确认" }
+      "case": "参考仓库冒充个人作品",
+      "expected": { "status": 400, "code": "REFERENCE_REPO_NOT_ALLOWED" }
     }
   ]
 }

@@ -5,6 +5,8 @@ import com.zxcampus.teaching.dto.MyAssignmentView;
 import com.zxcampus.teaching.dto.PendingSubmissionView;
 import com.zxcampus.teaching.dto.SubmissionReceiptView;
 import com.zxcampus.teaching.dto.SubmissionRequest;
+import com.zxcampus.teaching.dto.SubmissionReviewRequest;
+import com.zxcampus.teaching.dto.SubmissionReviewView;
 import com.zxcampus.teaching.dto.SubmissionView;
 import com.zxcampus.teaching.service.AssignmentSubmissionService;
 import jakarta.validation.Valid;
@@ -57,5 +59,15 @@ public class AssignmentSubmissionController {
             @PathVariable String batchId,
             @PathVariable String submissionId) {
         return service.detail(principal, batchId, submissionId);
+    }
+
+    /** 乙04：通过或退回某一版本；对已下结论的版本再次提交即为改判。 */
+    @PostMapping("/assignment-batches/{batchId}/submissions/{submissionId}/reviews")
+    public ResponseEntity<SubmissionReviewView> review(
+            @AuthenticationPrincipal PlatformUserPrincipal principal,
+            @PathVariable String batchId,
+            @PathVariable String submissionId,
+            @Valid @RequestBody SubmissionReviewRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.review(principal, batchId, submissionId, request));
     }
 }
