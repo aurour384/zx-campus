@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -85,6 +86,21 @@ public class PlatformFileController {
             @Valid @RequestBody FileReferenceRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(service.registerReference(principal, request));
+    }
+
+    @DeleteMapping("/file-references/{referenceId}")
+    @Operation(summary = "移除业务对文件的引用（管理员或登记人）")
+    public ResponseEntity<Void> revokeReference(
+            @AuthenticationPrincipal PlatformUserPrincipal principal, @PathVariable String referenceId) {
+        service.revokeReference(principal, referenceId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/files/{fileId}")
+    @Operation(summary = "受控清理文件：仍被业务引用或录屏使用时拒绝；仅管理员")
+    public FileObjectView cleanup(
+            @AuthenticationPrincipal PlatformUserPrincipal principal, @PathVariable String fileId) {
+        return service.cleanup(principal, fileId);
     }
 
     private static MediaType mediaType(String contentType) {

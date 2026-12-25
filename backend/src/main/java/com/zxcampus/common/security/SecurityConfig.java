@@ -81,7 +81,8 @@ public class SecurityConfig {
                                 "/api/v1/academic/**",
                                 "/api/v1/platform/accounts/**",
                                 "/api/v1/platform/roles/**",
-                                "/api/v1/platform/menus")
+                                "/api/v1/platform/menus",
+                                "/api/v1/platform/audit-logs")
                         .hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex

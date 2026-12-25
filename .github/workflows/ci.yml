@@ -83,6 +83,6 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Teaching flow on MySQL 8.4
+      - name: Teaching flow and file cleanup audit on MySQL 8.4
         working-directory: backend
-        run: bash ./mvnw -B -Dtest=TeachingFlowIntegrationTest test
+        run: bash ./mvnw -B -Dtest=TeachingFlowIntegrationTest,PlatformFileCleanupAuditIntegrationTest test

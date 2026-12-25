@@ -26,3 +26,9 @@ export async function uploadFile(
 export function fileDownloadUrl(fileId: string): string {
   return `/api/v1/platform/files/${encodeURIComponent(fileId)}/content`;
 }
+
+export async function cleanupFile(fileId: string): Promise<FileObjectView> {
+  await ensureCsrfCookie();
+  const { data } = await http.delete<FileObjectView>(`/platform/files/${encodeURIComponent(fileId)}`);
+  return data;
+}
