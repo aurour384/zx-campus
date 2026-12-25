@@ -2,6 +2,7 @@ import { http } from '@/api/http';
 import type {
   BatchStatistics,
   BatchSummary,
+  ImprovementPage,
   StudentDetail,
   StudentPage,
   StudentStatus,
@@ -45,5 +46,27 @@ export async function fetchStudentDetail(batchId: string, studentId: string): Pr
   const { data } = await http.get<StudentDetail>(
     `/insight/batches/${encodeURIComponent(batchId)}/students/${encodeURIComponent(studentId)}`,
   );
+  return data;
+}
+
+export interface ImprovementQuery {
+  classId?: string;
+  courseVersionId?: string;
+  batchId?: string;
+  page: number;
+  pageSize: number;
+}
+
+/** 丙01 · A16 管理待办「改进」：丙02 未办结改进任务计数与名单（不含补交） */
+export async function fetchImprovementTodos(query: ImprovementQuery): Promise<ImprovementPage> {
+  const { data } = await http.get<ImprovementPage>('/insight/todos/improvements', {
+    params: {
+      classId: query.classId || undefined,
+      courseVersionId: query.courseVersionId || undefined,
+      batchId: query.batchId || undefined,
+      page: query.page,
+      pageSize: query.pageSize,
+    },
+  });
   return data;
 }
