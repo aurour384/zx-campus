@@ -57,6 +57,31 @@ class DashScopeAiCapabilityInvokerTest {
     }
 
     @Test
+    void courseDraftPromptRequestsStrictItemsJsonAndLessonReviewHasDedicatedInstruction() {
+        DashScopeClient client = mock(DashScopeClient.class);
+        when(client.chat(anyString(), anyString())).thenReturn("{\"items\":[]}");
+        DashScopeAiCapabilityInvoker invoker = new DashScopeAiCapabilityInvoker(sampleInvoker, client);
+
+        invoker.invoke(new AiCapabilityRequest(
+                "WORKFLOW_RUN", "DRAFT-1", "COURSE_OUTLINE_DRAFT", "v1", "v1",
+                "{\"versionCode\":\"DRAFT-1\",\"name\":\"AI 草案联调样例\",\"topicHints\":[\"登录鉴权\",\"排课冲突\"]}"));
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(client).chat(anyString(), prompt.capture());
+        assertThat(prompt.getValue())
+                .contains("COURSE_OUTLINE_DRAFT@v1")
+                .contains("\"items\"")
+                .contains("parentIndex")
+                .contains("STAGE|TOPIC|CHAPTER|LESSON")
+                .contains("登录鉴权");
+
+        invoker.invoke(new AiCapabilityRequest(
+                "LESSON_PLAN", "prep-1", "LESSON_PLAN_REVIEW", "v1", "v1", "教案内容"));
+        ArgumentCaptor<String> reviewPrompt = ArgumentCaptor.forClass(String.class);
+        verify(client, org.mockito.Mockito.times(2)).chat(anyString(), reviewPrompt.capture());
+        assertThat(reviewPrompt.getValue()).contains("评审意见").contains("不虚构");
+    }
+
+    @Test
     void transcribeFallsBackToSample() {
         DashScopeClient client = mock(DashScopeClient.class);
         DashScopeAiCapabilityInvoker invoker = new DashScopeAiCapabilityInvoker(sampleInvoker, client);
