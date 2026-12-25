@@ -1,0 +1,88 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -------------------< com.zxcampus:zx-campus-backend >-------------------
+[INFO] Building zx-campus-backend 0.1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] >>> spring-boot:4.1.4:run (default-cli) > test-compile @ zx-campus-backend >>>
+[INFO] 
+[INFO] --- resources:3.5.0:resources (default-resources) @ zx-campus-backend ---
+[INFO] Copying 2 resources from src\main\resources to target\classes
+[INFO] Copying 17 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.15.0:compile (default-compile) @ zx-campus-backend ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ zx-campus-backend ---
+[INFO] skip non existing resourceDirectory E:\aaa\zhixingketang\zx-campus\backend\src\test\resources
+[INFO] 
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ zx-campus-backend ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] <<< spring-boot:4.1.4:run (default-cli) < test-compile @ zx-campus-backend <<<
+[INFO] 
+[INFO] 
+[INFO] --- spring-boot:4.1.4:run (default-cli) @ zx-campus-backend ---
+[INFO] Attaching agents: []
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.4)
+
+2026-12-24T15:20:02.824+08:00  INFO [] 28840 --- [zx-campus] [           main] com.zxcampus.ZxCampusApplication         : Starting ZxCampusApplication using Java 21.0.13.1 with PID 28840 (E:\aaa\zhixingketang\zx-campus\backend\target\classes started by asus in E:\aaa\zhixingketang\zx-campus\backend)
+2026-12-24T15:20:02.826+08:00  INFO [] 28840 --- [zx-campus] [           main] com.zxcampus.ZxCampusApplication         : The following 1 profile is active: "dev"
+2026-12-24T15:20:03.565+08:00  INFO [] 28840 --- [zx-campus] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8202 (http)
+2026-12-24T15:20:03.573+08:00  INFO [] 28840 --- [zx-campus] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-24T15:20:03.574+08:00  INFO [] 28840 --- [zx-campus] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.30]
+2026-12-24T15:20:03.599+08:00  INFO [] 28840 --- [zx-campus] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 747 ms
+2026-12-24T15:20:03.694+08:00  INFO [] 28840 --- [zx-campus] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-24T15:20:03.790+08:00  INFO [] 28840 --- [zx-campus] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection com.mysql.cj.jdbc.ConnectionImpl@77fc19cf
+2026-12-24T15:20:03.791+08:00  INFO [] 28840 --- [zx-campus] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-24T15:20:03.808+08:00  INFO [] 28840 --- [zx-campus] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:mysql://127.0.0.1:3307/zx_campus_upgrade9?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true (MySQL 8.4)
+2026-12-24T15:20:03.922+08:00  INFO [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 17 migrations (execution time 00:00.021s)
+2026-12-24T15:20:03.929+08:00  INFO [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema `zx_campus_upgrade9`: 20261224150400
+2026-12-24T15:20:03.929+08:00  WARN [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbMigrate      : outOfOrder mode is active. Migration of schema `zx_campus_upgrade9` may not be reproducible.
+2026-12-24T15:20:03.939+08:00  INFO [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema `zx_campus_upgrade9` to version "20261223190000 - insight ai invocation attempt" [out of order]
+2026-12-24T15:20:03.987+08:00  WARN [] 28840 --- [zx-campus] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : DB: Integer display width is deprecated and will be removed in a future release. (SQL State: HY000 - Error Code: 1681)
+2026-12-24T15:20:04.007+08:00  WARN [] 28840 --- [zx-campus] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : DB: Integer display width is deprecated and will be removed in a future release. (SQL State: HY000 - Error Code: 1681)
+2026-12-24T15:20:04.007+08:00  WARN [] 28840 --- [zx-campus] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : DB: Integer display width is deprecated and will be removed in a future release. (SQL State: HY000 - Error Code: 1681)
+2026-12-24T15:20:04.021+08:00  INFO [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema `zx_campus_upgrade9` to version "20261223200000 - insight ai skill catalog" [out of order]
+2026-12-24T15:20:04.053+08:00  WARN [] 28840 --- [zx-campus] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : DB: Integer display width is deprecated and will be removed in a future release. (SQL State: HY000 - Error Code: 1681)
+2026-12-24T15:20:04.064+08:00  INFO [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema `zx_campus_upgrade9` to version "20261223210000 - insight ai workflow" [out of order]
+2026-12-24T15:20:04.120+08:00  INFO [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema `zx_campus_upgrade9` to version "20261223220000 - insight recording evaluation" [out of order]
+2026-12-24T15:20:04.148+08:00  WARN [] 28840 --- [zx-campus] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : DB: Integer display width is deprecated and will be removed in a future release. (SQL State: HY000 - Error Code: 1681)
+2026-12-24T15:20:04.167+08:00  WARN [] 28840 --- [zx-campus] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : DB: Integer display width is deprecated and will be removed in a future release. (SQL State: HY000 - Error Code: 1681)
+2026-12-24T15:20:04.179+08:00  INFO [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema `zx_campus_upgrade9` to version "20261223230000 - insight teaching supervision" [out of order]
+2026-12-24T15:20:04.237+08:00  INFO [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema `zx_campus_upgrade9` to version "20261223240000 - insight learning assistance" [out of order]
+2026-12-24T15:20:04.261+08:00  WARN [] 28840 --- [zx-campus] [           main] o.f.c.i.s.DefaultSqlScriptExecutor       : DB: Integer display width is deprecated and will be removed in a future release. (SQL State: HY000 - Error Code: 1681)
+2026-12-24T15:20:04.271+08:00  INFO [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema `zx_campus_upgrade9` to version "20261224200000 - insight add menus"
+2026-12-24T15:20:04.284+08:00  INFO [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema `zx_campus_upgrade9` to version "20261224210000 - platform create rbac file video"
+2026-12-24T15:20:04.358+08:00  INFO [] 28840 --- [zx-campus] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 8 migrations to schema `zx_campus_upgrade9`, now at version v20261224210000 (execution time 00:00.328s)
+ _ _   |_  _ _|_. ___ _ |    _ 
+| | |\/|_)(_| | |_\  |_)||_|_\ 
+     /               |         
+                        3.5.19 
+2026-12-24T15:20:04.461+08:00  INFO [] 28840 --- [zx-campus] [           main] o.s.boot.web.servlet.RegistrationBean    : Filter platformSessionRefreshFilterRegistration was not registered (disabled)
+2026-12-24T15:20:04.950+08:00  INFO [] 28840 --- [zx-campus] [           main] itializeUserDetailsBeanManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name platformUserDetailsService
+2026-12-24T15:20:05.146+08:00  INFO [] 28840 --- [zx-campus] [           main] b.m.s.MybatisPlusApplicationContextAware : Register ApplicationContext instances org.springframework.boot.web.server.servlet.context.AnnotationConfigServletWebServerApplicationContext@1a9c38eb
+2026-12-24T15:20:05.217+08:00  INFO [] 28840 --- [zx-campus] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8202 (http) with context path '/'
+2026-12-24T15:20:05.221+08:00  INFO [] 28840 --- [zx-campus] [           main] com.zxcampus.ZxCampusApplication         : Started ZxCampusApplication in 2.644 seconds (process running for 2.853)
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  26.885 s
+[INFO] Finished at: 2026-12-24T15:20:27+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.springframework.boot:spring-boot-maven-plugin:4.1.4:run (default-cli) on project zx-campus-backend: Process terminated with exit code: -1 -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException
