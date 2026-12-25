@@ -125,6 +125,8 @@ export interface AiAttempt {
 export interface AiInvocationDetail {
   invocation: AiInvocation;
   attempts: AiAttempt[];
+  /** 最近一次异步任务编号（PR #43 异步任务化后返回；旧接口无此字段） */
+  taskId?: string | null;
 }
 
 export interface CreateAiInvocationPayload {
