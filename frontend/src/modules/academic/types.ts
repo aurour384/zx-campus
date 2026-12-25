@@ -145,6 +145,19 @@ export interface CoursePublicationView {
   publishedAt: string | null;
 }
 
+/** 甲03 换版：从已发布版本复制出的修订稿（DRAFT）。 */
+export interface CourseVersionRevisionView {
+  courseVersionId: string;
+  versionCode: string;
+  name: string;
+  status: string;
+  sourceCourseVersionId: string;
+  sourceVersionCode: string;
+  copiedItems: number;
+  items: OutlineItemView[];
+  createdAt: string;
+}
+
 export interface TrainingPlanView {
   trainingPlanId: string;
   classId: string;

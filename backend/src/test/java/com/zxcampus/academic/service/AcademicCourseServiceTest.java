@@ -3,6 +3,7 @@ package com.zxcampus.academic.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
@@ -14,11 +15,16 @@ import com.zxcampus.academic.dto.OutlineImportView;
 import com.zxcampus.academic.dto.OutlineItemRequest;
 import com.zxcampus.academic.entity.CourseOutlineItemEntity;
 import com.zxcampus.academic.entity.CourseVersionEntity;
+import com.zxcampus.academic.entity.TeachingAssignmentEntity;
+import com.zxcampus.academic.entity.TrainingPlanEntity;
 import com.zxcampus.academic.mapper.CourseOutlineItemMapper;
 import com.zxcampus.academic.mapper.CourseVersionMapper;
+import com.zxcampus.academic.mapper.TeachingAssignmentMapper;
+import com.zxcampus.academic.mapper.TrainingPlanMapper;
 import com.zxcampus.common.api.ApiException;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,11 +41,17 @@ class AcademicCourseServiceTest {
     @Mock
     private CourseOutlineItemMapper itemMapper;
 
+    @Mock
+    private TrainingPlanMapper trainingPlanMapper;
+
+    @Mock
+    private TeachingAssignmentMapper assignmentMapper;
+
     private AcademicCourseService service;
 
     @BeforeEach
     void setUp() {
-        service = new AcademicCourseService(versionMapper, itemMapper);
+        service = new AcademicCourseService(versionMapper, itemMapper, trainingPlanMapper, assignmentMapper);
     }
 
     @Test
@@ -178,6 +190,131 @@ class AcademicCourseServiceTest {
                 new OutlineImportRequest.OutlineImportRow("STAGE", null, null, "阶段一", null, 2, 1, true)))))
                 .isInstanceOf(ApiException.class)
                 .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("COURSE_VERSION_LOCKED"));
+    }
+
+    @Test
+    void revisePublishedVersionCopiesOutlineAsDraftWithNextCode() {
+        CourseVersionEntity source = draftVersion();
+        source.setStatus("PUBLISHED");
+        CourseVersionEntity revision = revisionOf("4001-v2");
+        revision.setId(4002L);
+        when(versionMapper.selectById(anyLong())).thenAnswer(invocation -> invocation.getArgument(0).equals(4002L)
+                ? revision : source);
+        // 新编码按父版本名下已有序号递推；已存在的 4001-v2 不在列表中，故本次生成为 4001-v2
+        when(versionMapper.selectList(any())).thenReturn(List.of());
+        List<CourseOutlineItemEntity> outline = List.of(
+                item(1L, 4001L, null, "STAGE", "阶段一"),
+                item(2L, 4001L, 1L, "TOPIC", "专题一"),
+                lesson(3L, 4001L, 2L, "课题一", 6, true, "DISABLED", "LESSON"));
+        // 复制后按新版本 id 查目录：模拟真实落库，子项的 parent_id 指向新版本里的新 id
+        when(itemMapper.selectList(any())).thenAnswer(invocation -> newOutlineFor(4002L, outline));
+        doAnswer(invocation -> {
+            CourseOutlineItemEntity entity = invocation.getArgument(0);
+            entity.setId(switch (entity.getLevel()) {
+                case "STAGE" -> 100L;
+                case "TOPIC" -> 101L;
+                default -> 102L;
+            });
+            return 1;
+        }).when(itemMapper).insert(any(CourseOutlineItemEntity.class));
+        doAnswer(invocation -> {
+            CourseVersionEntity entity = invocation.getArgument(0);
+            entity.setId(4002L);
+            return 1;
+        }).when(versionMapper).insert(any(CourseVersionEntity.class));
+
+        var view = service.reviseCourseVersion("4001");
+
+        assertThat(view.versionCode()).isEqualTo("4001-v2");
+        assertThat(view.status()).isEqualTo("DRAFT");
+        assertThat(view.name()).isEqualTo("旧版（修订）");
+        assertThat(view.sourceVersionCode()).isEqualTo("4001");
+        assertThat(view.copiedItems()).isEqualTo(3);
+        assertThat(view.items()).extracting("name").containsExactly("阶段一", "专题一", "课题一");
+        assertThat(view.items()).extracting("parentId").containsExactly(null, "100", "101");
+        // 停用与核对标记原样带过去，发布时仍按 isEligible 过滤
+        assertThat(view.items().get(2).status()).isEqualTo("DISABLED");
+    }
+
+    @Test
+    void reviseDraftVersionReturns409() {
+        when(versionMapper.selectById(4001L)).thenReturn(draftVersion());
+
+        assertThatThrownBy(() -> service.reviseCourseVersion("4001"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(((ApiException) ex).getCode()).isEqualTo("COURSE_VERSION_NOT_PUBLISHED");
+                });
+    }
+
+    @Test
+    void nextRevisionCodeContinuesExistingRevisionLine() {
+        when(versionMapper.selectList(any()))
+                .thenReturn(List.of(revisionOf("4001-v2"), revisionOf("4001-v3")))
+                .thenReturn(List.of());
+
+        assertThat(service.nextRevisionCode("4001")).isEqualTo("4001-v4");
+        assertThat(service.nextRevisionCode("5001")).isEqualTo("5001-v2");
+    }
+
+    @Test
+    void publishRejectsVersionWhoseClassesAlreadyHaveAssignments() {
+        when(versionMapper.selectById(4001L)).thenReturn(draftVersion());
+        TrainingPlanEntity plan = new TrainingPlanEntity();
+        plan.setId(900L);
+        plan.setClassId(7L);
+        plan.setCourseVersionId(4001L);
+        plan.setStatus("ACTIVE");
+        when(trainingPlanMapper.selectList(any())).thenReturn(List.of(plan));
+        when(assignmentMapper.selectCount(any())).thenReturn(2L);
+
+        assertThatThrownBy(() -> service.publishCourseVersion("4001"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    assertThat(((ApiException) ex).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(((ApiException) ex).getCode()).isEqualTo("COURSE_VERSION_ASSIGNMENT_EXISTS");
+                });
+    }
+
+    @Test
+    void publishAllowsVersionBoundToClassWithoutAssignments() {
+        when(versionMapper.selectById(4001L)).thenReturn(draftVersion());
+        TrainingPlanEntity plan = new TrainingPlanEntity();
+        plan.setId(900L);
+        plan.setClassId(7L);
+        plan.setCourseVersionId(4001L);
+        plan.setStatus("ACTIVE");
+        when(trainingPlanMapper.selectList(any())).thenReturn(List.of(plan));
+        when(assignmentMapper.selectCount(any())).thenReturn(0L);
+        when(itemMapper.selectList(any())).thenReturn(List.of(lesson(4L, 4001L, null, "课题一", 6, true)));
+        when(versionMapper.updateById(any(CourseVersionEntity.class))).thenReturn(1);
+
+        assertThat(service.publishCourseVersion("4001").lessonCount()).isEqualTo(1);
+    }
+
+    /** 按源目录的层级关系，为指定版本造一份 parent_id 已重映射的目录，模拟复制落库后的查询结果。 */
+    private static List<CourseOutlineItemEntity> newOutlineFor(Long versionId, List<CourseOutlineItemEntity> source) {
+        Map<Long, Long> mapping = new java.util.HashMap<>();
+        List<CourseOutlineItemEntity> copies = new java.util.ArrayList<>();
+        for (CourseOutlineItemEntity item : source) {
+            long newId = 100L + copies.size();
+            CourseOutlineItemEntity copy = item(newId, versionId,
+                    item.getParentId() == null ? null : mapping.get(item.getParentId()),
+                    item.getLevel(), item.getName());
+            copy.setStatus(item.getStatus());
+            copy.setStandardHours(item.getStandardHours());
+            mapping.put(item.getId(), newId);
+            copies.add(copy);
+        }
+        return copies;
+    }
+
+    private static CourseVersionEntity revisionOf(String versionCode) {
+        CourseVersionEntity entity = new CourseVersionEntity();
+        entity.setVersionCode(versionCode);
+        entity.setStatus("DRAFT");
+        return entity;
     }
 
     private static CourseOutlineItemEntity parentWithSort(Long id, String name, int sortOrder) {

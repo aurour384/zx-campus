@@ -2,6 +2,7 @@ package com.zxcampus.academic.controller;
 
 import com.zxcampus.academic.dto.CoursePublicationView;
 import com.zxcampus.academic.dto.CourseVersionRequest;
+import com.zxcampus.academic.dto.CourseVersionRevisionView;
 import com.zxcampus.academic.dto.CourseVersionView;
 import com.zxcampus.academic.dto.OutlineImportRequest;
 import com.zxcampus.academic.dto.OutlineImportView;
@@ -78,5 +79,11 @@ public class AcademicCourseController {
     @GetMapping("/{courseVersionId}/publication")
     public CoursePublicationView publication(@PathVariable String courseVersionId) {
         return service.getPublication(courseVersionId);
+    }
+
+    /** 甲03 换版：从已发布版本生成修订稿（DRAFT，编码 4001-v2），旧版本及其绑定的班级不受影响。 */
+    @PostMapping("/{courseVersionId}/revisions")
+    public ResponseEntity<CourseVersionRevisionView> revise(@PathVariable String courseVersionId) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.reviseCourseVersion(courseVersionId));
     }
 }

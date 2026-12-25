@@ -2,6 +2,7 @@ package com.zxcampus.academic.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.zxcampus.academic.dto.CoursePublicationView;
+import com.zxcampus.academic.dto.CourseVersionRevisionView;
 import com.zxcampus.academic.dto.CourseVersionRequest;
 import com.zxcampus.academic.dto.CourseVersionView;
 import com.zxcampus.academic.dto.OutlineImportRequest;
@@ -10,8 +11,12 @@ import com.zxcampus.academic.dto.OutlineItemRequest;
 import com.zxcampus.academic.dto.OutlineItemView;
 import com.zxcampus.academic.entity.CourseOutlineItemEntity;
 import com.zxcampus.academic.entity.CourseVersionEntity;
+import com.zxcampus.academic.entity.TeachingAssignmentEntity;
+import com.zxcampus.academic.entity.TrainingPlanEntity;
 import com.zxcampus.academic.mapper.CourseOutlineItemMapper;
 import com.zxcampus.academic.mapper.CourseVersionMapper;
+import com.zxcampus.academic.mapper.TeachingAssignmentMapper;
+import com.zxcampus.academic.mapper.TrainingPlanMapper;
 import com.zxcampus.common.api.ApiException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -34,10 +39,15 @@ public class AcademicCourseService {
 
     private final CourseVersionMapper versionMapper;
     private final CourseOutlineItemMapper itemMapper;
+    private final TrainingPlanMapper trainingPlanMapper;
+    private final TeachingAssignmentMapper assignmentMapper;
 
-    public AcademicCourseService(CourseVersionMapper versionMapper, CourseOutlineItemMapper itemMapper) {
+    public AcademicCourseService(CourseVersionMapper versionMapper, CourseOutlineItemMapper itemMapper,
+            TrainingPlanMapper trainingPlanMapper, TeachingAssignmentMapper assignmentMapper) {
         this.versionMapper = versionMapper;
         this.itemMapper = itemMapper;
+        this.trainingPlanMapper = trainingPlanMapper;
+        this.assignmentMapper = assignmentMapper;
     }
 
     public List<CourseVersionView> listCourseVersions() {
@@ -299,6 +309,21 @@ public class AcademicCourseService {
         if (!"DRAFT".equals(version.getStatus())) {
             throw conflict("COURSE_VERSION_ALREADY_PUBLISHED", "该课程版本已发布，无需重复发布");
         }
+        // 换版保护：已按旧版本开班并分配教师的班级，整班换版会让学生处于无人授课状态，因此发布即拒绝；
+        // 旧班继续按原版本查看教学内容，需要换版时为新课或新班新版本例。
+        var staffedPlans = trainingPlanMapper.selectList(Wrappers.lambdaQuery(TrainingPlanEntity.class)
+                .eq(TrainingPlanEntity::getCourseVersionId, version.getId())
+                .eq(TrainingPlanEntity::getStatus, "ACTIVE"));
+        if (!staffedPlans.isEmpty()) {
+            Set<Long> planIds = staffedPlans.stream().map(TrainingPlanEntity::getId)
+                    .collect(java.util.stream.Collectors.toSet());
+            long assigned = assignmentMapper.selectCount(Wrappers.lambdaQuery(TeachingAssignmentEntity.class)
+                    .in(TeachingAssignmentEntity::getTrainingPlanId, planIds));
+            if (assigned > 0) {
+                throw conflict("COURSE_VERSION_ASSIGNMENT_EXISTS",
+                        "该课程版本已有班级完成教师分工，不可整版改写；请为需要换版的班级新建版本后重新分配");
+            }
+        }
         List<CourseOutlineItemEntity> all = itemMapper.selectList(Wrappers.lambdaQuery(CourseOutlineItemEntity.class)
                 .eq(CourseOutlineItemEntity::getCourseVersionId, version.getId()));
         List<CourseOutlineItemEntity> eligible = all.stream().filter(AcademicCourseService::isEligible).toList();
@@ -346,6 +371,97 @@ public class AcademicCourseService {
                 countLevel(eligible, "STAGE"), countLevel(eligible, "TOPIC"),
                 countLevel(eligible, "CHAPTER"), countLevel(eligible, "LESSON"),
                 totalHours, version.getPublishedAt());
+    }
+
+    /**
+     * 甲03 换版：从已发布版本复制四级目录生成一份修订稿（DRAFT），编码为「父版本编码-v2」。
+     * 复制保留层级、课题名、核心技术、标准课时、排序、停用与核对标记——发布时仍会排除停用与未核对项，
+     * 修订稿可以放心从整本目录开始改。旧版本与绑定旧版本的班级不受影响。
+     */
+    @Transactional
+    public CourseVersionRevisionView reviseCourseVersion(String courseVersionId) {
+        CourseVersionEntity source = requireVersion(parseId(courseVersionId, "courseVersionId"));
+        if (!"PUBLISHED".equals(source.getStatus())) {
+            throw conflict("COURSE_VERSION_NOT_PUBLISHED", "只有已发布的课程版本才能生成修订稿");
+        }
+        String versionCode = nextRevisionCode(source.getVersionCode());
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        CourseVersionEntity revision = new CourseVersionEntity();
+        revision.setVersionCode(versionCode);
+        revision.setName(source.getName() + "（修订）");
+        revision.setStatus("DRAFT");
+        revision.setCreatedAt(now);
+        revision.setUpdatedAt(now);
+        try {
+            versionMapper.insert(revision);
+        } catch (DataIntegrityViolationException ex) {
+            throw conflict("DUPLICATE_COURSE_VERSION_CODE", "课程版本编码已存在：" + versionCode);
+        }
+
+        // 按前序复制并建立新旧 id 映射，复制过程中子项的 parent_id 换成新版本里的父项
+        List<CourseOutlineItemEntity> sourceItems = new ArrayList<>(itemMapper.selectList(
+                Wrappers.lambdaQuery(CourseOutlineItemEntity.class)
+                        .eq(CourseOutlineItemEntity::getCourseVersionId, source.getId())
+                        .orderByAsc(CourseOutlineItemEntity::getSortOrder)
+                        .orderByAsc(CourseOutlineItemEntity::getId)));
+        Map<Long, List<CourseOutlineItemEntity>> childrenByParent = new java.util.LinkedHashMap<>();
+        List<CourseOutlineItemEntity> roots = new ArrayList<>();
+        for (CourseOutlineItemEntity item : sourceItems) {
+            if (item.getParentId() == null) {
+                roots.add(item);
+            } else {
+                childrenByParent.computeIfAbsent(item.getParentId(), key -> new ArrayList<>()).add(item);
+            }
+        }
+        List<CourseOutlineItemEntity> ordered = new ArrayList<>();
+        appendPreOrder(roots, childrenByParent, ordered, new java.util.HashSet<>());
+        for (CourseOutlineItemEntity item : sourceItems) {
+            if (!ordered.contains(item)) {
+                ordered.add(item);
+            }
+        }
+        Map<Long, Long> idMapping = new java.util.HashMap<>();
+        for (CourseOutlineItemEntity item : ordered) {
+            CourseOutlineItemEntity copy = new CourseOutlineItemEntity();
+            copy.setCourseVersionId(revision.getId());
+            copy.setParentId(item.getParentId() == null ? null : idMapping.get(item.getParentId()));
+            copy.setLevel(item.getLevel());
+            copy.setName(item.getName());
+            copy.setCoreTechnology(item.getCoreTechnology());
+            copy.setStandardHours(item.getStandardHours());
+            copy.setSortOrder(item.getSortOrder() == null ? 0 : item.getSortOrder());
+            copy.setStatus(item.getStatus());
+            copy.setAiReviewed(!Boolean.FALSE.equals(item.getAiReviewed()));
+            copy.setCreatedAt(now);
+            copy.setUpdatedAt(now);
+            itemMapper.insert(copy);
+            idMapping.put(item.getId(), copy.getId());
+        }
+        List<OutlineItemView> items = listOutlineItems(String.valueOf(revision.getId()));
+        return new CourseVersionRevisionView(
+                String.valueOf(revision.getId()), revision.getVersionCode(), revision.getName(),
+                revision.getStatus(), String.valueOf(source.getId()), source.getVersionCode(),
+                items.size(), items, now);
+    }
+
+    /**
+     * 修订稿编码：在父版本编码后追加 -vN，N 取「父版本名下已存在的最大序号 + 1」。
+     * 例如 4001 → 4001-v2 → 4001-v3；从 4001-v2 再修订也回到 4001-v3，保持同一条演进线。
+     */
+    String nextRevisionCode(String baseVersionCode) {
+        String prefix = baseVersionCode + "-v";
+        int max = 1;
+        List<CourseVersionEntity> existing = versionMapper.selectList(Wrappers.lambdaQuery(CourseVersionEntity.class)
+                .likeRight(CourseVersionEntity::getVersionCode, prefix));
+        for (CourseVersionEntity entity : existing) {
+            try {
+                int seq = Integer.parseInt(entity.getVersionCode().substring(prefix.length()));
+                max = Math.max(max, seq);
+            } catch (RuntimeException ignored) {
+                // 编码形如 4001-v2 之外的同前缀版本（如 4001-vOld）不参与序号计算
+            }
+        }
+        return prefix + (max + 1);
     }
 
     private boolean duplicateNameExists(Long versionId, Long parentId, String name) {
