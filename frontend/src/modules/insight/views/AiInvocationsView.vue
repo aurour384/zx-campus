@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import {
   confirmAiInvocation,
@@ -75,6 +75,67 @@ const confirmOutput = ref('');
 const lateOutput = ref('');
 const lateSimulated = ref(true);
 
+// 异步任务化（PR #43）后发起/重试先返回待处理状态，详情页按固定间隔轮询到终态
+const POLL_INTERVAL_MS = 1000;
+const MAX_POLL_ATTEMPTS = 130;
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+let pollAttempts = 0;
+
+function isTerminalStatus(status: AiInvocationStatus): boolean {
+  return status === 'SUCCEEDED' || status === 'FAILED' || status === 'MANUAL_HANDLED';
+}
+
+function stopPolling(): void {
+  if (pollTimer !== null) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+  pollAttempts = 0;
+}
+
+function schedulePoll(id: string): void {
+  if (pollTimer !== null) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+  if (pollAttempts >= MAX_POLL_ATTEMPTS) {
+    return;
+  }
+  pollAttempts += 1;
+  pollTimer = setTimeout(async () => {
+    pollTimer = null;
+    if (!detailOpen.value || !detail.value || detail.value.invocation.id !== id) {
+      pollAttempts = 0;
+      return;
+    }
+    try {
+      const latest = await fetchAiInvocationDetail(id);
+      detail.value = latest;
+      detailError.value = '';
+      if (!isTerminalStatus(latest.invocation.status)) {
+        schedulePoll(id);
+        return;
+      }
+      pollAttempts = 0;
+      await loadList();
+    } catch {
+      // 轮询失败不打断页面，用户可手动点「刷新」重试
+      pollAttempts = 0;
+    }
+  }, POLL_INTERVAL_MS);
+}
+
+function ensurePolling(detailValue: AiInvocationDetail): void {
+  if (isTerminalStatus(detailValue.invocation.status)) {
+    stopPolling();
+    return;
+  }
+  if (pollTimer === null) {
+    pollAttempts = 0;
+  }
+  schedulePoll(detailValue.invocation.id);
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error && error.message ? error.message : '请求失败，请稍后重试';
 }
@@ -119,6 +180,7 @@ async function loadDetail(id: string): Promise<void> {
   detailError.value = '';
   try {
     detail.value = await fetchAiInvocationDetail(id);
+    ensurePolling(detail.value);
   } catch (error) {
     detailError.value = messageOf(error);
   } finally {
@@ -166,6 +228,7 @@ async function submitCreate(): Promise<void> {
     detailOpen.value = true;
     detail.value = created;
     detailError.value = '';
+    ensurePolling(created);
   } catch (error) {
     createError.value = messageOf(error);
   } finally {
@@ -180,6 +243,7 @@ async function doRetry(): Promise<void> {
   actionBusy.value = true;
   try {
     detail.value = await retryAiInvocation(detail.value.invocation.id);
+    ensurePolling(detail.value);
     ElMessage.success('已重试，保留各次结果与原因');
     await loadList();
   } catch (error) {
@@ -238,6 +302,10 @@ async function dolateResult(): Promise<void> {
 
 onMounted(() => {
   void loadList();
+});
+
+onBeforeUnmount(() => {
+  stopPolling();
 });
 </script>
 
@@ -336,7 +404,12 @@ onMounted(() => {
             <el-tag :type="statusTagType(detail.invocation.status)" effect="light">
               {{ statusLabel(detail.invocation.status) }}
             </el-tag>
+            <span
+              v-if="!isTerminalStatus(detail.invocation.status)"
+              class="action-hint"
+            >异步处理中，正在自动刷新…</span>
           </el-descriptions-item>
+          <el-descriptions-item v-if="detail.taskId" label="异步任务编号">{{ detail.taskId }}</el-descriptions-item>
           <el-descriptions-item label="能力编码">{{ detail.invocation.capabilityCode }}</el-descriptions-item>
           <el-descriptions-item label="能力版本">{{ detail.invocation.capabilityVersion }}</el-descriptions-item>
           <el-descriptions-item label="资料版本">{{ detail.invocation.inputVersion ?? '—' }}</el-descriptions-item>

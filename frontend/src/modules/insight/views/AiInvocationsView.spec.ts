@@ -202,4 +202,55 @@ describe('AiInvocationsView', () => {
     vi.mocked(api.fetchAiInvocationDetail).mockResolvedValue(confirmedDetail);
     wrapper.unmount();
   });
+
+  it('异步任务未完成时自动轮询，到终态后停止并刷新列表', async () => {
+    vi.useFakeTimers();
+    const pendingInvocation: AiInvocation = {
+      ...failedInvocation,
+      id: '3',
+      bizId: 'plan-async-01',
+      status: 'PENDING',
+      errorCode: null,
+      errorMessage: null,
+    };
+    const pendingDetail: AiInvocationDetail = {
+      invocation: pendingInvocation,
+      attempts: [],
+      taskId: '9',
+    };
+    const succeededDetail: AiInvocationDetail = {
+      invocation: { ...pendingInvocation, status: 'SUCCEEDED' },
+      attempts: retriedDetail.attempts,
+      taskId: '9',
+    };
+    vi.mocked(api.fetchAiInvocations).mockResolvedValue([pendingInvocation]);
+    vi.mocked(api.fetchAiInvocationDetail)
+      .mockResolvedValueOnce(pendingDetail)
+      .mockResolvedValueOnce(succeededDetail);
+
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.text()).toContain('待处理');
+
+    await wrapper.findAll('button').find((btn) => btn.text() === '详情')!.trigger('click');
+    await flushPromises();
+    expect(api.fetchAiInvocationDetail).toHaveBeenCalledWith('3');
+    expect(document.body.textContent).toContain('异步处理中，正在自动刷新');
+    expect(document.body.textContent).toContain('异步任务编号');
+    expect(document.body.textContent).toContain('9');
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await flushPromises();
+    expect(api.fetchAiInvocationDetail).toHaveBeenCalledTimes(2);
+    expect(document.body.textContent).toContain('已完成');
+    expect(api.fetchAiInvocations).toHaveBeenCalledTimes(2);
+
+    // 已到终态，不再继续轮询
+    await vi.advanceTimersByTimeAsync(3000);
+    await flushPromises();
+    expect(api.fetchAiInvocationDetail).toHaveBeenCalledTimes(2);
+
+    wrapper.unmount();
+    vi.useRealTimers();
+  });
 });
