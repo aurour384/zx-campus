@@ -29,7 +29,14 @@ public class DashScopeAiCapabilityInvoker implements AiCapabilityPort {
             "MOCK_INTERVIEW", "根据岗位要求与选定材料生成面试问题及参考回答要点，不得虚构候选人经历。",
             "RESUME_ASSIST", "仅基于选定材料给出简历修改建议，不得虚构经历或夸大事实。",
             "JOB_MATCH", "对照岗位要求与选定材料，列出匹配点、差距与准备建议，不得虚构经历。",
-            "RECORDING_EVALUATION", "根据课堂录屏转写文本评价教学，给出教学目标达成、环节安排与改进建议，不要虚构转写中没有的内容。");
+            "RECORDING_EVALUATION", "根据课堂录屏转写文本评价教学，给出教学目标达成、环节安排与改进建议，不要虚构转写中没有的内容。",
+            "COURSE_OUTLINE_DRAFT", "根据输入中的课程名称与 topicHints 生成四级课程目录草案。只输出一个 JSON 对象，不要输出解释、Markdown 或代码块；"
+                    + "格式严格为 {\"items\":[{\"level\":\"STAGE|TOPIC|CHAPTER|LESSON\",\"name\":\"目录项名称\","
+                    + "\"parentIndex\":null或整数,\"sortOrder\":整数}]}。规则：第一项为唯一的 STAGE 且 parentIndex 为 null；"
+                    + "每个 topicHint 依次生成 TOPIC（parentIndex 指向 STAGE 在 items 中的下标 0）、其下 CHAPTER"
+                    + "（parentIndex 指向对应 TOPIC 的下标）、其下 LESSON（parentIndex 指向对应 CHAPTER 的下标）；"
+                    + "下标从 0 开始，sortOrder 从 1 递增；除该 JSON 外不输出任何内容。",
+            "LESSON_PLAN_REVIEW", "根据给定的备课/教案资料给出评审意见与改进建议，指出缺失或需补充的材料；只依据给定材料，不虚构事实，输出中文条目。");
 
     private final SampleAiCapabilityInvoker sampleInvoker;
     private final DashScopeClient dashScopeClient;
