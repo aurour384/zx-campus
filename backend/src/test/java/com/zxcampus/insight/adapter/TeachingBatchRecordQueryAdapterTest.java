@@ -2,7 +2,10 @@ package com.zxcampus.insight.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +26,7 @@ import com.zxcampus.platform.security.PlatformUserPrincipal;
 import com.zxcampus.teaching.dto.BatchSummaryView;
 import com.zxcampus.teaching.dto.BatchView;
 import com.zxcampus.teaching.dto.PendingSubmissionView;
+import com.zxcampus.teaching.dto.SubmissionView;
 import com.zxcampus.teaching.service.AssignmentBatchService;
 import com.zxcampus.teaching.service.AssignmentSubmissionService;
 import java.time.OffsetDateTime;
@@ -106,6 +110,87 @@ class TeachingBatchRecordQueryAdapterTest {
         assertThat(stats.pendingReviewCount()).isEqualTo(1);
         assertThat(stats.submitRate().percent()).isEqualTo(100.0);
         assertThat(stats.firstReview().averageMinutes()).isNull();
+        verify(submissionService, never()).detail(any(), any(), any());
+    }
+
+    @Test
+    void findBatchAttachesReviewHistoryDecidedAtAndCommentAndCountsFirstReviewMinutes() {
+        stubAcademicDirectory();
+        when(batchService.detail(TEACHER, "6")).thenReturn(batchView());
+        OffsetDateTime firstSubmittedAt = OffsetDateTime.of(2026, 12, 24, 15, 0, 0, 0, CST);
+        OffsetDateTime secondSubmittedAt = OffsetDateTime.of(2026, 12, 25, 9, 0, 0, 0, CST);
+        OffsetDateTime firstReviewedAt = OffsetDateTime.of(2026, 12, 24, 15, 15, 0, 0, CST);
+        OffsetDateTime secondReviewedAt = OffsetDateTime.of(2026, 12, 25, 9, 30, 0, 0, CST);
+        when(submissionService.listForTeacher(TEACHER, "6", null)).thenReturn(List.of(
+                new PendingSubmissionView("4", "3001", "陈思宁", 2, "PASSED", secondSubmittedAt, false),
+                new PendingSubmissionView("3", "3001", "陈思宁", 1, "RETURNED", firstSubmittedAt, true)));
+        when(submissionService.detail(TEACHER, "6", "4")).thenReturn(new SubmissionView(
+                "4", "6", "3001", "陈思宁", "1001", 2, "PASSED", secondSubmittedAt,
+                "第二次提交", null, "https://example.com/repo", false, "未留存快照", true, false,
+                List.of(),
+                List.of(
+                        new SubmissionView.Version("3", 1, null, "RETURNED", firstSubmittedAt, List.of(
+                                new SubmissionView.Review("11", "RETURNED", "缺少个人分支地址", "补齐分支",
+                                        1, firstReviewedAt, "2001", "张豪", null, null))),
+                        new SubmissionView.Version("4", 2, "3", "PASSED", secondSubmittedAt, List.of(
+                                new SubmissionView.Review("12", "PASSED", "补交通过", null,
+                                        1, secondReviewedAt, "2001", "张豪", null, null)))),
+                new SubmissionView.Review("12", "PASSED", "补交通过", null,
+                        1, secondReviewedAt, "2001", "张豪", null, null)));
+
+        BatchRecord batch = adapter.findBatch(TEACHER, "6").orElseThrow();
+        BatchStatService service = new BatchStatService(adapter);
+        BatchStatisticsView stats = service.getStatistics(TEACHER, "6");
+
+        ReceiverRecord receiver = batch.receivers().get(0);
+        assertThat(receiver.submissions()).hasSize(2);
+        assertThat(receiver.submissions().get(0).review().result()).isEqualTo(ReviewRecord.ReviewResult.RETURNED);
+        assertThat(receiver.submissions().get(0).review().decidedAt()).isEqualTo(firstReviewedAt);
+        assertThat(receiver.submissions().get(0).review().comment()).isEqualTo("缺少个人分支地址");
+        assertThat(receiver.submissions().get(1).review().result()).isEqualTo(ReviewRecord.ReviewResult.PASSED);
+        assertThat(receiver.submissions().get(1).review().decidedAt()).isEqualTo(secondReviewedAt);
+        assertThat(receiver.submissions().get(1).review().comment()).isEqualTo("补交通过");
+
+        assertThat(stats.receivedCount()).isEqualTo(1);
+        assertThat(stats.submittedCount()).isEqualTo(1);
+        assertThat(stats.submissionCount()).isEqualTo(2);
+        assertThat(stats.resubmissionCount()).isEqualTo(1);
+        assertThat(stats.passedCount()).isEqualTo(1);
+        assertThat(stats.returnedCount()).isZero();
+        assertThat(stats.pendingReviewCount()).isZero();
+        assertThat(stats.passRate().percent()).isEqualTo(100.0);
+        assertThat(stats.firstReview().averageMinutes()).isEqualTo(15);
+        assertThat(stats.firstReview().reviewedStudentCount()).isEqualTo(1);
+        verify(submissionService, org.mockito.Mockito.atLeastOnce()).detail(TEACHER, "6", "4");
+    }
+
+    @Test
+    void supersededReviewRoundsUseLatestActiveReviewOnly() {
+        stubAcademicDirectory();
+        when(batchService.detail(TEACHER, "6")).thenReturn(batchView());
+        OffsetDateTime submittedAt = OffsetDateTime.of(2026, 12, 24, 15, 0, 0, 0, CST);
+        OffsetDateTime firstRoundAt = OffsetDateTime.of(2026, 12, 24, 15, 10, 0, 0, CST);
+        OffsetDateTime secondRoundAt = OffsetDateTime.of(2026, 12, 24, 15, 20, 0, 0, CST);
+        when(submissionService.listForTeacher(TEACHER, "6", null)).thenReturn(List.of(
+                new PendingSubmissionView("3", "3001", "陈思宁", 1, "PASSED", submittedAt, true)));
+        when(submissionService.detail(TEACHER, "6", "3")).thenReturn(new SubmissionView(
+                "3", "6", "3001", "陈思宁", "1001", 1, "PASSED", submittedAt,
+                "首次提交", null, null, false, "未提交分支地址", true, false,
+                List.of(),
+                List.of(new SubmissionView.Version("3", 1, null, "PASSED", submittedAt, List.of(
+                        new SubmissionView.Review("21", "RETURNED", "误退", "补齐", 1,
+                                firstRoundAt, "2001", "张豪", "22", secondRoundAt),
+                        new SubmissionView.Review("22", "PASSED", "改判通过", null, 2,
+                                secondRoundAt, "2001", "张豪", null, null)))),
+                new SubmissionView.Review("22", "PASSED", "改判通过", null, 2,
+                        secondRoundAt, "2001", "张豪", null, null)));
+
+        BatchRecord batch = adapter.findBatch(TEACHER, "6").orElseThrow();
+        ReviewRecord review = batch.receivers().get(0).submissions().get(0).review();
+
+        assertThat(review.result()).isEqualTo(ReviewRecord.ReviewResult.PASSED);
+        assertThat(review.decidedAt()).isEqualTo(secondRoundAt);
+        assertThat(review.comment()).isEqualTo("改判通过");
     }
 
     @Test
