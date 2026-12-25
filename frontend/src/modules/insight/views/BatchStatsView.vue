@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import {
   fetchBatchStudents,
   fetchBatchStatistics,
   fetchBatches,
+  fetchImprovementTodos,
   fetchStudentDetail,
 } from '../api/batchStats';
 import type {
   BatchStatistics,
   BatchSummary,
+  ImprovementPage,
+  ImprovementProgress,
+  ImprovementTask,
   StudentDetail,
   StudentPage,
   StudentRow,
@@ -24,6 +28,16 @@ import {
 } from '../utils/format';
 
 type StatusFilter = StudentStatus | '';
+
+const IMPROVEMENT_PROGRESS_LABELS: Record<ImprovementProgress, string> = {
+  PENDING_EVIDENCE: '待老师提交落实说明',
+  PENDING_CLOSE: '已提交落实说明，待管理者办结',
+};
+
+const IMPROVEMENT_PROGRESS_TAG_TYPES: Record<ImprovementProgress, 'primary' | 'warning'> = {
+  PENDING_EVIDENCE: 'primary',
+  PENDING_CLOSE: 'warning',
+};
 
 const batches = ref<BatchSummary[]>([]);
 const batchesLoading = ref(false);
@@ -48,6 +62,24 @@ const detailRow = ref<StudentRow | null>(null);
 const detail = ref<StudentDetail | null>(null);
 const detailLoading = ref(false);
 const detailError = ref('');
+
+const improvements = ref<ImprovementPage | null>(null);
+const improvementsLoading = ref(false);
+const improvementsError = ref('');
+const improvementFilters = reactive({ classId: '', courseVersionId: '', batchId: '' });
+const improvementPage = ref(1);
+const improvementPageSize = ref(10);
+const improvementDetailOpen = ref(false);
+const improvementDetail = ref<ImprovementTask | null>(null);
+const improvementPanel = ref<HTMLElement | null>(null);
+
+const improvementCounts = computed(
+  () => improvements.value?.counts ?? { open: 0, pendingEvidence: 0, pendingClose: 0 },
+);
+const improvementOptions = computed(
+  () => improvements.value?.options ?? { classes: [], courses: [], batches: [] },
+);
+const improvementTotal = computed(() => improvements.value?.total ?? 0);
 
 const statusTabs = computed<{ value: StatusFilter; label: string; count: number }[]>(() => {
   const s = stats.value;
@@ -76,6 +108,18 @@ function statusLabel(status: StudentStatus): string {
 
 function statusTagType(status: StudentStatus): 'info' | 'primary' | 'warning' | 'success' {
   return STATUS_TAG_TYPES[status];
+}
+
+function improvementProgressLabel(progress: ImprovementProgress): string {
+  return IMPROVEMENT_PROGRESS_LABELS[progress];
+}
+
+function improvementProgressTagType(progress: ImprovementProgress): 'primary' | 'warning' {
+  return IMPROVEMENT_PROGRESS_TAG_TYPES[progress];
+}
+
+function joinOrDash(values: string[]): string {
+  return values.length > 0 ? values.join('、') : '—';
 }
 
 async function loadBatches(): Promise<void> {
@@ -196,8 +240,54 @@ function retryDetail(): void {
   }
 }
 
+async function loadImprovements(): Promise<void> {
+  improvementsLoading.value = true;
+  improvementsError.value = '';
+  try {
+    improvements.value = await fetchImprovementTodos({
+      classId: improvementFilters.classId || undefined,
+      courseVersionId: improvementFilters.courseVersionId || undefined,
+      batchId: improvementFilters.batchId || undefined,
+      page: improvementPage.value,
+      pageSize: improvementPageSize.value,
+    });
+  } catch (error) {
+    improvementsError.value = messageOf(error);
+  } finally {
+    improvementsLoading.value = false;
+  }
+}
+
+function onImprovementFilterChange(): void {
+  improvementPage.value = 1;
+  void loadImprovements();
+}
+
+function resetImprovementFilters(): void {
+  improvementFilters.classId = '';
+  improvementFilters.courseVersionId = '';
+  improvementFilters.batchId = '';
+  improvementPage.value = 1;
+  void loadImprovements();
+}
+
+function onImprovementPageChange(nextPage: number): void {
+  improvementPage.value = nextPage;
+  void loadImprovements();
+}
+
+function openImprovementDetail(task: ImprovementTask): void {
+  improvementDetail.value = task;
+  improvementDetailOpen.value = true;
+}
+
+function focusImprovements(): void {
+  improvementPanel.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+}
+
 onMounted(() => {
   void loadBatches();
+  void loadImprovements();
 });
 </script>
 
@@ -291,6 +381,27 @@ onMounted(() => {
       </div>
 
       <div v-else-if="stats" class="panel">
+        <div class="todo-row" aria-label="管理待办">
+          <div class="todo-title">管理待办</div>
+          <div class="todo-cards">
+            <button type="button" class="todo-card" @click="selectStatus('PENDING_REVIEW')">
+              <span class="todo-label">待批</span>
+              <span class="todo-value">{{ stats.pendingReviewCount }}<span class="stat-unit">人</span></span>
+              <span class="todo-hint">当前批次待审核 · 点击看名单</span>
+            </button>
+            <div class="todo-card todo-card-static">
+              <span class="todo-label">补交</span>
+              <span class="todo-value">{{ stats.resubmissionCount }}<span class="stat-unit">次</span></span>
+              <span class="todo-hint">当前批次退回后重新提交 · 单列，不计入改进</span>
+            </div>
+            <button type="button" class="todo-card" @click="focusImprovements">
+              <span class="todo-label">改进</span>
+              <span class="todo-value">{{ improvementCounts.open }}<span class="stat-unit">项</span></span>
+              <span class="todo-hint">未办结改进任务（按下方改进筛选统计）· 点击看名单</span>
+            </button>
+          </div>
+        </div>
+
         <div class="status-tabs" role="tablist" aria-label="按状态筛选名单">
           <button
             v-for="tab in statusTabs"
@@ -376,6 +487,174 @@ onMounted(() => {
         </template>
       </div>
     </template>
+
+    <section ref="improvementPanel" class="panel improvement-panel">
+      <div class="improvement-head">
+        <div class="improvement-title-row">
+          <h2 class="section-title">管理待办 · 改进</h2>
+          <el-tag type="danger" effect="plain" size="small">未办结 {{ improvementCounts.open }} 项</el-tag>
+        </div>
+        <div class="improvement-counts">
+          <span>待老师提交落实说明 <strong>{{ improvementCounts.pendingEvidence }}</strong></span>
+          <span class="meta-dot">·</span>
+          <span>已提交待管理者办结 <strong>{{ improvementCounts.pendingClose }}</strong></span>
+        </div>
+      </div>
+      <p class="improvement-rule">
+        口径：丙02 教学监督里已指派、老师尚未提交落实说明或管理者尚未办结的改进任务；已办结（含无需改进直接结束）不计入，已办结后重新指派回未办结状态时仍计入「改进」。补交（乙侧退回后重新提交）在批次统计中单列，不计入改进，两者不重复统计。
+      </p>
+
+      <div class="query-bar improvement-filters">
+        <label class="field-label" for="improvement-class">班级</label>
+        <el-select
+          id="improvement-class"
+          v-model="improvementFilters.classId"
+          clearable
+          placeholder="全部班级"
+          class="improvement-select"
+          @change="onImprovementFilterChange"
+        >
+          <el-option
+            v-for="option in improvementOptions.classes"
+            :key="option.id"
+            :label="option.label"
+            :value="option.id"
+          />
+        </el-select>
+        <label class="field-label" for="improvement-course">课程</label>
+        <el-select
+          id="improvement-course"
+          v-model="improvementFilters.courseVersionId"
+          clearable
+          placeholder="全部课程"
+          class="improvement-select"
+          @change="onImprovementFilterChange"
+        >
+          <el-option
+            v-for="option in improvementOptions.courses"
+            :key="option.id"
+            :label="option.label"
+            :value="option.id"
+          />
+        </el-select>
+        <label class="field-label" for="improvement-batch">批次</label>
+        <el-select
+          id="improvement-batch"
+          v-model="improvementFilters.batchId"
+          clearable
+          placeholder="全部批次"
+          class="improvement-select improvement-select-wide"
+          @change="onImprovementFilterChange"
+        >
+          <el-option
+            v-for="option in improvementOptions.batches"
+            :key="option.id"
+            :label="option.label"
+            :value="option.id"
+          />
+        </el-select>
+        <el-button @click="resetImprovementFilters">重置</el-button>
+      </div>
+
+      <div v-if="improvementsError" class="state-block state-error">
+        <span>改进待办加载失败：{{ improvementsError }}</span>
+        <el-button size="small" @click="loadImprovements">重试</el-button>
+      </div>
+
+      <template v-else>
+        <el-table
+          v-loading="improvementsLoading"
+          :data="improvements?.items ?? []"
+          class="student-table"
+          empty-text="暂无未办结的改进任务"
+        >
+          <el-table-column prop="title" label="改进问题" min-width="180" />
+          <el-table-column label="负责老师" width="140">
+            <template #default="{ row }">
+              {{ row.teacherName }}
+              <span v-if="row.teacherName !== row.teacherId" class="cell-sub">（{{ row.teacherId }}）</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="scopeLabel" label="关联范围" width="180" />
+          <el-table-column label="班级" width="130">
+            <template #default="{ row }">{{ joinOrDash(row.classNames) }}</template>
+          </el-table-column>
+          <el-table-column label="课程" width="140">
+            <template #default="{ row }">{{ joinOrDash(row.courseNames) }}</template>
+          </el-table-column>
+          <el-table-column label="进度" width="200">
+            <template #default="{ row }">
+              <el-tag :type="improvementProgressTagType(row.progress)" size="small">
+                {{ improvementProgressLabel(row.progress) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="最近更新" width="140">
+            <template #default="{ row }">{{ formatDateTime(row.updatedAt) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="90" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openImprovementDetail(row)">查看</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="pager-row">
+          <span class="pager-total">共 {{ improvementTotal }} 条</span>
+          <el-pagination
+            v-if="improvementTotal > improvementPageSize"
+            background
+            layout="prev, pager, next"
+            :current-page="improvementPage"
+            :page-size="improvementPageSize"
+            :total="improvementTotal"
+            @current-change="onImprovementPageChange"
+          />
+        </div>
+      </template>
+    </section>
+
+    <el-drawer
+      v-model="improvementDetailOpen"
+      :title="improvementDetail ? `改进任务 · ${improvementDetail.title}` : '改进任务'"
+      size="480px"
+    >
+      <template v-if="improvementDetail">
+        <div class="detail-head">
+          <span class="detail-name">{{ improvementDetail.title }}</span>
+          <el-tag :type="improvementProgressTagType(improvementDetail.progress)" size="small">
+            {{ improvementProgressLabel(improvementDetail.progress) }}
+          </el-tag>
+        </div>
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="负责老师">
+            {{ improvementDetail.teacherName }}（{{ improvementDetail.teacherId }}）
+          </el-descriptions-item>
+          <el-descriptions-item label="关联范围">{{ improvementDetail.scopeLabel }}</el-descriptions-item>
+          <el-descriptions-item label="班级">{{ joinOrDash(improvementDetail.classNames) }}</el-descriptions-item>
+          <el-descriptions-item label="课程">{{ joinOrDash(improvementDetail.courseNames) }}</el-descriptions-item>
+          <el-descriptions-item label="关联原记录">
+            {{ improvementDetail.recordType }} · {{ improvementDetail.recordRef }}
+          </el-descriptions-item>
+          <el-descriptions-item label="改进要求">{{ improvementDetail.requirement }}</el-descriptions-item>
+          <el-descriptions-item label="问题说明">
+            {{ improvementDetail.description || '—' }}
+          </el-descriptions-item>
+          <el-descriptions-item v-if="improvementDetail.followUpReason" label="继续跟进原因">
+            {{ improvementDetail.followUpReason }}
+          </el-descriptions-item>
+          <el-descriptions-item label="指派时间">
+            {{ formatDateTime(improvementDetail.createdAt, true) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="最近更新">
+            {{ formatDateTime(improvementDetail.updatedAt, true) }}
+          </el-descriptions-item>
+        </el-descriptions>
+        <p class="improvement-drawer-hint">
+          老师提交落实说明与管理者办结在「教学监督与改进」中办理；A16 只查看负责人与进度，不代办结。
+        </p>
+      </template>
+    </el-drawer>
 
     <el-drawer
       v-model="detailOpen"
@@ -651,6 +930,141 @@ onMounted(() => {
 }
 
 .detail-empty {
+  color: var(--zx-soft);
+}
+
+.todo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.todo-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--zx-ink);
+  white-space: nowrap;
+}
+
+.todo-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  flex: 1;
+}
+
+.todo-card {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
+  background: var(--zx-paper);
+  border: 1px solid var(--zx-line);
+  border-radius: 8px;
+  text-align: left;
+  font: inherit;
+  color: var(--zx-ink);
+  cursor: pointer;
+}
+
+.todo-card:hover:not(.todo-card-static) {
+  border-color: var(--zx-brand);
+}
+
+.todo-card:focus-visible {
+  outline: 3px solid #1551cd;
+  outline-offset: 2px;
+}
+
+.todo-card-static {
+  cursor: default;
+}
+
+.todo-label {
+  font-size: 12px;
+  color: var(--zx-soft);
+}
+
+.todo-value {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--zx-ink);
+}
+
+.todo-hint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--zx-soft);
+}
+
+.improvement-panel {
+  gap: 10px;
+}
+
+.improvement-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.improvement-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 650;
+  color: var(--zx-ink);
+}
+
+.improvement-counts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--zx-soft);
+}
+
+.improvement-counts strong {
+  color: var(--zx-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.improvement-rule {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--zx-soft);
+}
+
+.improvement-select {
+  width: 180px;
+}
+
+.improvement-select-wide {
+  width: 240px;
+}
+
+.cell-sub {
+  font-size: 12px;
+  color: var(--zx-soft);
+}
+
+.improvement-drawer-hint {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--zx-soft);
 }
 </style>

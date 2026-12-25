@@ -306,3 +306,55 @@ export interface ReviewTeachingIssuePayload {
   decision: 'CLOSE' | 'CONTINUE_FOLLOW_UP' | 'CLOSE_NO_IMPROVEMENT';
   note?: string;
 }
+
+/** 丙01 · A16 管理待办「改进」栏：丙02 未办结改进任务（已指派未提交落实说明 / 已提交待管理者办结） */
+export type ImprovementProgress = 'PENDING_EVIDENCE' | 'PENDING_CLOSE';
+
+export interface ImprovementTask {
+  id: number;
+  title: string;
+  description: string | null;
+  teacherId: string;
+  teacherName: string;
+  scopeType: string;
+  scopeRef: string;
+  scopeLabel: string;
+  recordType: string;
+  recordRef: string;
+  requirement: string;
+  status: 'ASSIGNED' | 'EVIDENCE_SUBMITTED';
+  progress: ImprovementProgress;
+  followUpReason: string | null;
+  classIds: string[];
+  classNames: string[];
+  courseVersionIds: string[];
+  courseNames: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ImprovementCounts {
+  open: number;
+  pendingEvidence: number;
+  pendingClose: number;
+}
+
+export interface ImprovementOption {
+  id: string;
+  label: string;
+}
+
+export interface ImprovementFilterOptions {
+  classes: ImprovementOption[];
+  courses: ImprovementOption[];
+  batches: ImprovementOption[];
+}
+
+export interface ImprovementPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: ImprovementCounts;
+  options: ImprovementFilterOptions;
+  items: ImprovementTask[];
+}
