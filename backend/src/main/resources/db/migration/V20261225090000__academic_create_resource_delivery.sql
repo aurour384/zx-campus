@@ -49,7 +49,7 @@ CREATE TABLE academic_resource_delivery (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '资源下发记录：保留下发当时的资料快照，供旧批次回看';
 
 INSERT INTO platform_menu (id, parent_id, code, name, path, sort_order, status)
-VALUES (13, NULL, 'academic.resources', '项目库与资源下发', '/academic/resources', 14, 'ENABLED');
+VALUES (15, NULL, 'academic.resources', '项目库与资源下发', '/academic/resources', 14, 'ENABLED');
 
 INSERT INTO platform_role_menu (role_id, menu_id)
-SELECT r.id, 13 FROM platform_role r WHERE r.code = 'ADMIN';
+SELECT r.id, 15 FROM platform_role r WHERE r.code = 'ADMIN';
