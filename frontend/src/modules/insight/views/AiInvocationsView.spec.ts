@@ -236,6 +236,8 @@ describe('AiInvocationsView', () => {
     await flushPromises();
     expect(api.fetchAiInvocationDetail).toHaveBeenCalledWith('3');
     expect(document.body.textContent).toContain('异步处理中，正在自动刷新');
+    expect(document.body.textContent).toContain('异步任务编号');
+    expect(document.body.textContent).toContain('9');
 
     await vi.advanceTimersByTimeAsync(1000);
     await flushPromises();

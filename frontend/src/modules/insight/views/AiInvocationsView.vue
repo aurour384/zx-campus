@@ -409,6 +409,7 @@ onBeforeUnmount(() => {
               class="action-hint"
             >异步处理中，正在自动刷新…</span>
           </el-descriptions-item>
+          <el-descriptions-item v-if="detail.taskId" label="异步任务编号">{{ detail.taskId }}</el-descriptions-item>
           <el-descriptions-item label="能力编码">{{ detail.invocation.capabilityCode }}</el-descriptions-item>
           <el-descriptions-item label="能力版本">{{ detail.invocation.capabilityVersion }}</el-descriptions-item>
           <el-descriptions-item label="资料版本">{{ detail.invocation.inputVersion ?? '—' }}</el-descriptions-item>
