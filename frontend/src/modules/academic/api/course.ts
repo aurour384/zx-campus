@@ -2,6 +2,7 @@ import { http } from '@/api/http';
 import type {
   CoursePublicationView,
   CourseVersionRequest,
+  CourseVersionCompareView,
   CourseVersionRevisionView,
   CourseVersionView,
   OutlineExportFilter,
@@ -80,6 +81,18 @@ export async function fetchPublication(courseVersionId: string): Promise<CourseP
 export async function reviseCourseVersion(courseVersionId: string): Promise<CourseVersionRevisionView> {
   const { data } = await http.post<CourseVersionRevisionView>(
     `/academic/course-versions/${encodeURIComponent(courseVersionId)}/revisions`,
+  );
+  return data;
+}
+
+/** 甲03 换版对比：按名称路径对齐两个版本，给出增删改、移动与课时差异。 */
+export async function compareCourseVersions(
+  courseVersionId: string,
+  withVersionId: string,
+): Promise<CourseVersionCompareView> {
+  const { data } = await http.get<CourseVersionCompareView>(
+    `/academic/course-versions/${encodeURIComponent(courseVersionId)}/compare`,
+    { params: { with: withVersionId } },
   );
   return data;
 }

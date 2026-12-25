@@ -1,6 +1,13 @@
 package com.zxcampus.academic.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.zxcampus.academic.dto.AcademicCourseCompareViews.CourseVersionCompareView;
+import com.zxcampus.academic.dto.AcademicCourseCompareViews.DiffCounts;
+import com.zxcampus.academic.dto.AcademicCourseCompareViews.DiffType;
+import com.zxcampus.academic.dto.AcademicCourseCompareViews.FieldChange;
+import com.zxcampus.academic.dto.AcademicCourseCompareViews.OutlineDiffEntry;
+import com.zxcampus.academic.dto.AcademicCourseCompareViews.VersionRef;
+import com.zxcampus.academic.dto.AcademicCourseCompareViews.VersionSummary;
 import com.zxcampus.academic.dto.CoursePublicationView;
 import com.zxcampus.academic.dto.CourseVersionRevisionView;
 import com.zxcampus.academic.dto.CourseVersionRequest;
@@ -22,6 +29,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -462,6 +470,185 @@ public class AcademicCourseService {
             }
         }
         return prefix + (max + 1);
+    }
+
+    /**
+     * 甲03 换版对比：按「名称路径」对齐两个版本的四级目录，给出增删改、移动与课时差异。
+     * 课时汇总只统计参与发布的 LESSON，与整稿发布、教师分工、排课同一口径。
+     */
+    public CourseVersionCompareView compareCourseVersions(String courseVersionId, String withVersionId) {
+        CourseVersionEntity base = requireVersion(parseId(courseVersionId, "courseVersionId"));
+        Long withId = parseId(withVersionId, "with");
+        if (withId == null) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "with 不能为空");
+        }
+        CourseVersionEntity target = requireVersion(withId);
+        if (base.getId().equals(target.getId())) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "同一课程版本无需对比");
+        }
+        List<CourseOutlineItemEntity> baseItems = loadOutline(base.getId());
+        List<CourseOutlineItemEntity> targetItems = loadOutline(target.getId());
+        Map<Long, String> basePaths = buildPaths(baseItems);
+        Map<Long, String> targetPaths = buildPaths(targetItems);
+
+        Map<String, CourseOutlineItemEntity> baseByPath = new LinkedHashMap<>();
+        for (CourseOutlineItemEntity item : baseItems) {
+            baseByPath.putIfAbsent(basePaths.get(item.getId()), item);
+        }
+        Map<String, CourseOutlineItemEntity> targetByPath = new LinkedHashMap<>();
+        for (CourseOutlineItemEntity item : targetItems) {
+            targetByPath.putIfAbsent(targetPaths.get(item.getId()), item);
+        }
+
+        List<OutlineDiffEntry> changes = new ArrayList<>();
+        int modified = 0;
+        int unchanged = 0;
+        List<CourseOutlineItemEntity> baseOnly = new ArrayList<>();
+        List<CourseOutlineItemEntity> targetOnly = new ArrayList<>();
+
+        for (Map.Entry<String, CourseOutlineItemEntity> entry : baseByPath.entrySet()) {
+            CourseOutlineItemEntity counterpart = targetByPath.get(entry.getKey());
+            if (counterpart == null) {
+                baseOnly.add(entry.getValue());
+                continue;
+            }
+            List<FieldChange> fieldChanges = diffFields(entry.getValue(), counterpart);
+            if (fieldChanges.isEmpty()) {
+                unchanged++;
+            } else {
+                modified++;
+                changes.add(new OutlineDiffEntry(DiffType.MODIFIED.name(), entry.getValue().getLevel(),
+                        entry.getValue().getName(), entry.getKey(), entry.getKey(), entry.getKey(), fieldChanges));
+            }
+        }
+        for (Map.Entry<String, CourseOutlineItemEntity> entry : targetByPath.entrySet()) {
+            if (!baseByPath.containsKey(entry.getKey())) {
+                targetOnly.add(entry.getValue());
+            }
+        }
+
+        // 同名同层级且两版各只有一项时判为移动；同名多处出现时不做猜测，如实拆成删除 + 新增
+        Map<String, List<CourseOutlineItemEntity>> baseOnlyByName = groupByLevelAndName(baseOnly);
+        Map<String, List<CourseOutlineItemEntity>> targetOnlyByName = groupByLevelAndName(targetOnly);
+        int moved = 0;
+        for (Map.Entry<String, List<CourseOutlineItemEntity>> entry : baseOnlyByName.entrySet()) {
+            List<CourseOutlineItemEntity> candidates = targetOnlyByName.get(entry.getKey());
+            if (entry.getValue().size() != 1 || candidates == null || candidates.size() != 1) {
+                continue;
+            }
+            CourseOutlineItemEntity from = entry.getValue().get(0);
+            CourseOutlineItemEntity to = candidates.get(0);
+            moved++;
+            changes.add(new OutlineDiffEntry(DiffType.MOVED.name(), from.getLevel(), from.getName(),
+                    targetPaths.get(to.getId()), basePaths.get(from.getId()), targetPaths.get(to.getId()),
+                    diffFields(from, to)));
+            baseOnly.remove(from);
+            targetOnly.remove(to);
+        }
+
+        for (CourseOutlineItemEntity item : baseOnly) {
+            changes.add(new OutlineDiffEntry(DiffType.REMOVED.name(), item.getLevel(), item.getName(),
+                    basePaths.get(item.getId()), basePaths.get(item.getId()), null, List.of()));
+        }
+        for (CourseOutlineItemEntity item : targetOnly) {
+            changes.add(new OutlineDiffEntry(DiffType.ADDED.name(), item.getLevel(), item.getName(),
+                    targetPaths.get(item.getId()), null, targetPaths.get(item.getId()), List.of()));
+        }
+        changes.sort(java.util.Comparator
+                .comparingInt((OutlineDiffEntry entry) -> LEVELS.indexOf(entry.level()))
+                .thenComparing(OutlineDiffEntry::path));
+
+        VersionSummary baseSummary = summarize(baseItems);
+        VersionSummary targetSummary = summarize(targetItems);
+        // 此时 baseOnly / targetOnly 中已剔除被判为移动的项，剩余数量即真正的新增与删除
+        return new CourseVersionCompareView(
+                toVersionRef(base), toVersionRef(target), baseSummary, targetSummary,
+                targetSummary.totalHours() - baseSummary.totalHours(),
+                new DiffCounts(targetOnly.size(), baseOnly.size(), moved, modified, unchanged),
+                changes);
+    }
+
+    private List<CourseOutlineItemEntity> loadOutline(Long versionId) {
+        return itemMapper.selectList(Wrappers.lambdaQuery(CourseOutlineItemEntity.class)
+                .eq(CourseOutlineItemEntity::getCourseVersionId, versionId)
+                .orderByAsc(CourseOutlineItemEntity::getSortOrder)
+                .orderByAsc(CourseOutlineItemEntity::getId));
+    }
+
+    /** 为每个目录项算出一条名称路径，作为跨版本的匹配键（id 与 parent_id 跨版本不可比）。 */
+    private static Map<Long, String> buildPaths(List<CourseOutlineItemEntity> items) {
+        Map<Long, CourseOutlineItemEntity> byId = new java.util.HashMap<>();
+        for (CourseOutlineItemEntity item : items) {
+            byId.put(item.getId(), item);
+        }
+        Map<Long, String> paths = new java.util.HashMap<>();
+        for (CourseOutlineItemEntity item : items) {
+            resolvePath(item, byId, paths, new HashSet<>());
+        }
+        return paths;
+    }
+
+    private static String resolvePath(CourseOutlineItemEntity item, Map<Long, CourseOutlineItemEntity> byId,
+            Map<Long, String> cache, Set<Long> visiting) {
+        String cached = cache.get(item.getId());
+        if (cached != null) {
+            return cached;
+        }
+        // 防御脏数据里的父子环：成环时以自身名称收尾，避免无限递归
+        if (!visiting.add(item.getId())) {
+            return item.getName();
+        }
+        CourseOutlineItemEntity parent = item.getParentId() == null ? null : byId.get(item.getParentId());
+        String path = parent == null ? item.getName() : resolvePath(parent, byId, cache, visiting) + "/" + item.getName();
+        visiting.remove(item.getId());
+        cache.put(item.getId(), path);
+        return path;
+    }
+
+    private static Map<String, List<CourseOutlineItemEntity>> groupByLevelAndName(
+            List<CourseOutlineItemEntity> items) {
+        Map<String, List<CourseOutlineItemEntity>> grouped = new java.util.LinkedHashMap<>();
+        for (CourseOutlineItemEntity item : items) {
+            grouped.computeIfAbsent(item.getLevel() + "\u0000" + item.getName(), key -> new ArrayList<>()).add(item);
+        }
+        return grouped;
+    }
+
+    /** 只比对影响教学内容与课时的字段；sort_order 属于展示顺序，单独变动不算改版。 */
+    private static List<FieldChange> diffFields(CourseOutlineItemEntity base, CourseOutlineItemEntity target) {
+        List<FieldChange> diffs = new ArrayList<>();
+        if (!java.util.Objects.equals(base.getStandardHours(), target.getStandardHours())) {
+            diffs.add(new FieldChange("standardHours", String.valueOf(base.getStandardHours()),
+                    String.valueOf(target.getStandardHours())));
+        }
+        if (!java.util.Objects.equals(blankToNull(base.getCoreTechnology()), blankToNull(target.getCoreTechnology()))) {
+            diffs.add(new FieldChange("coreTechnology", base.getCoreTechnology(), target.getCoreTechnology()));
+        }
+        if (!java.util.Objects.equals(base.getStatus(), target.getStatus())) {
+            diffs.add(new FieldChange("status", base.getStatus(), target.getStatus()));
+        }
+        boolean baseReviewed = !Boolean.FALSE.equals(base.getAiReviewed());
+        boolean targetReviewed = !Boolean.FALSE.equals(target.getAiReviewed());
+        if (baseReviewed != targetReviewed) {
+            diffs.add(new FieldChange("aiReviewed", String.valueOf(baseReviewed), String.valueOf(targetReviewed)));
+        }
+        return diffs;
+    }
+
+    private static VersionSummary summarize(List<CourseOutlineItemEntity> items) {
+        List<CourseOutlineItemEntity> eligible = items.stream().filter(AcademicCourseService::isEligible).toList();
+        int totalHours = eligible.stream()
+                .filter(item -> "LESSON".equals(item.getLevel()))
+                .mapToInt(CourseOutlineItemEntity::getStandardHours)
+                .sum();
+        return new VersionSummary(
+                countLevel(eligible, "STAGE"), countLevel(eligible, "TOPIC"),
+                countLevel(eligible, "CHAPTER"), countLevel(eligible, "LESSON"), totalHours);
+    }
+
+    private static VersionRef toVersionRef(CourseVersionEntity entity) {
+        return new VersionRef(String.valueOf(entity.getId()), entity.getVersionCode(), entity.getName(),
+                entity.getStatus(), entity.getPublishedAt());
     }
 
     private boolean duplicateNameExists(Long versionId, Long parentId, String name) {
