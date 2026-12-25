@@ -90,6 +90,21 @@ describe('TeachingSupervisionView', () => {
     wrapper.unmount();
   });
 
+  it('新建问题表单按甲侧主数据引用口径提供字典下拉', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.findAll('button').find((btn) => btn.text() === '新建问题')!.trigger('click');
+    await flushPromises();
+
+    expect(document.body.textContent).toContain('课程版本');
+    expect(document.body.textContent).toContain('备课包（教案包）');
+    const scopeRefInput = document.body.querySelector('input[placeholder*="甲侧主数据 id"]') as HTMLInputElement;
+    expect(scopeRefInput).toBeTruthy();
+    wrapper.unmount();
+    document.body.innerHTML = '';
+  });
+
   it('列表加载失败时展示错误并可重试', async () => {
     vi.mocked(api.fetchTeachingIssues).mockRejectedValueOnce(new Error('网络异常'));
     const wrapper = mountView();

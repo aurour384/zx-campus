@@ -50,11 +50,52 @@ const EVIDENCE_TYPE_LABELS: Record<string, string> = {
 };
 
 const SCOPE_LABELS: Record<string, string> = {
-  COURSE: '课程',
-  TEACHER: '老师',
+  COURSE_VERSION: '课程版本',
   CLASS: '班级',
-  STUDENT: '学生',
+  TEACHING_SESSION: '排课场次',
+  TEACHER: '老师',
+  COURSE: '课程（旧）',
+  STUDENT: '学生（旧）',
 };
+
+/** 甲侧主数据引用口径（甲 12/25 对接说明）：scopeType 推荐 4 类。 */
+const SCOPE_OPTIONS = [
+  { value: 'COURSE_VERSION', label: '课程版本' },
+  { value: 'CLASS', label: '班级' },
+  { value: 'TEACHING_SESSION', label: '排课场次' },
+  { value: 'TEACHER', label: '老师' },
+];
+
+const RECORD_LABELS: Record<string, string> = {
+  COURSE_VERSION: '课程版本',
+  OUTLINE_ITEM: '目录项',
+  TRAINING_PLAN: '培养计划',
+  LESSON_PREP: '备课包（教案包）',
+  LESSON_MATERIAL: '教案资料版本',
+  RESOURCE: '教学资源',
+  CLASS: '班级',
+  TEACHING_SESSION: '排课场次',
+  LESSON_PLAN: '教案（旧）',
+  TEACHING_RECORD: '授课记录（旧）',
+  SUBMISSION_VERSION: '提交版本（旧）',
+  FEEDBACK: '反馈（旧）',
+  SESSION_RECORD: '授课记录（旧）',
+};
+
+const RECORD_OPTIONS = [
+  { value: 'COURSE_VERSION', label: RECORD_LABELS.COURSE_VERSION },
+  { value: 'OUTLINE_ITEM', label: RECORD_LABELS.OUTLINE_ITEM },
+  { value: 'TRAINING_PLAN', label: RECORD_LABELS.TRAINING_PLAN },
+  { value: 'LESSON_PREP', label: RECORD_LABELS.LESSON_PREP },
+  { value: 'LESSON_MATERIAL', label: RECORD_LABELS.LESSON_MATERIAL },
+  { value: 'RESOURCE', label: RECORD_LABELS.RESOURCE },
+  { value: 'CLASS', label: RECORD_LABELS.CLASS },
+  { value: 'TEACHING_SESSION', label: RECORD_LABELS.TEACHING_SESSION },
+];
+
+function recordLabel(value: string): string {
+  return RECORD_LABELS[value] ?? value;
+}
 
 const CLOSE_TYPE_LABELS: Record<string, string> = {
   IMPROVED: '已办结（改进完成）',
@@ -75,11 +116,11 @@ const createOpen = ref(false);
 const createSubmitting = ref(false);
 const createError = ref('');
 const createForm = reactive({
-  scopeType: 'CLASS',
+  scopeType: 'COURSE_VERSION',
   scopeRef: '',
   title: '',
   description: '',
-  recordType: 'LESSON_PLAN',
+  recordType: 'LESSON_PREP',
   recordRef: '',
   teacherId: '',
   requirement: '',
@@ -288,9 +329,9 @@ onMounted(() => {
     <div class="filter-bar">
       <el-select v-model="filters.scopeType" class="filter-select" clearable placeholder="教学档案入口">
         <el-option label="全部入口" value="" />
-        <el-option v-for="(label, value) in SCOPE_LABELS" :key="value" :label="label" :value="value" />
+        <el-option v-for="item in SCOPE_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
       </el-select>
-      <el-input v-model="filters.scopeRef" class="filter-input" placeholder="课程 / 老师 / 班级 / 学生标识" clearable @keyup.enter="loadIssues" />
+      <el-input v-model="filters.scopeRef" class="filter-input" placeholder="甲侧主数据 id（如 4001 / 1001 / 5003 / 2001）" clearable @keyup.enter="loadIssues" />
       <el-input v-model="filters.teacherId" class="filter-input" placeholder="负责老师账号" clearable @keyup.enter="loadIssues" />
       <el-select v-model="filters.status" class="filter-select" clearable placeholder="处理状态">
         <el-option label="全部状态" value="" />
@@ -320,7 +361,7 @@ onMounted(() => {
       </el-table-column>
       <el-table-column label="关联原记录" min-width="170">
         <template #default="{ row }">
-          <div class="cell-main">{{ row.recordType }}</div>
+          <div class="cell-main">{{ recordLabel(row.recordType) }} · {{ row.recordType }}</div>
           <div class="cell-sub">{{ row.recordRef }}</div>
         </template>
       </el-table-column>
@@ -356,7 +397,7 @@ onMounted(() => {
           </el-descriptions-item>
           <el-descriptions-item label="负责老师">{{ detail.teacherId }}</el-descriptions-item>
           <el-descriptions-item label="教学档案入口">{{ scopeLabel(detail.scopeType) }} · {{ detail.scopeRef }}</el-descriptions-item>
-          <el-descriptions-item label="关联原记录">{{ detail.recordType }} · {{ detail.recordRef }}</el-descriptions-item>
+          <el-descriptions-item label="关联原记录">{{ recordLabel(detail.recordType) }}（{{ detail.recordType }}） · {{ detail.recordRef }}</el-descriptions-item>
           <el-descriptions-item label="指派管理者">{{ detail.createdBy }}</el-descriptions-item>
           <el-descriptions-item label="创建时间">{{ formatDateTime(detail.createdAt, true) }}</el-descriptions-item>
           <el-descriptions-item label="改进要求" :span="2">{{ detail.requirement }}</el-descriptions-item>
@@ -431,9 +472,9 @@ onMounted(() => {
         <label class="form-item">
           <span class="form-label">档案入口</span>
           <el-select v-model="createForm.scopeType" class="scope-select">
-            <el-option v-for="(label, value) in SCOPE_LABELS" :key="value" :label="label" :value="value" />
+            <el-option v-for="item in SCOPE_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
-          <el-input v-model="createForm.scopeRef" class="flex-input" placeholder="课程 / 老师 / 班级 / 学生标识" />
+          <el-input v-model="createForm.scopeRef" class="flex-input" placeholder="甲侧主数据 id，如 4001 / 1001 / 5003 / 2001" />
         </label>
         <label class="form-item">
           <span class="form-label">问题标题</span>
@@ -446,12 +487,9 @@ onMounted(() => {
         <label class="form-item">
           <span class="form-label">原记录</span>
           <el-select v-model="createForm.recordType" class="scope-select">
-            <el-option label="教案 LESSON_PLAN" value="LESSON_PLAN" />
-            <el-option label="授课记录 TEACHING_RECORD" value="TEACHING_RECORD" />
-            <el-option label="提交版本 SUBMISSION_VERSION" value="SUBMISSION_VERSION" />
-            <el-option label="反馈 FEEDBACK" value="FEEDBACK" />
+            <el-option v-for="item in RECORD_OPTIONS" :key="item.value" :label="`${item.label} ${item.value}`" :value="item.value" />
           </el-select>
-          <el-input v-model="createForm.recordRef" class="flex-input" placeholder="原记录编号" />
+          <el-input v-model="createForm.recordRef" class="flex-input" placeholder="甲侧主数据 id，如 BP-20261225-001 / 5007 / 4001 / 5003" />
         </label>
         <label class="form-item">
           <span class="form-label">负责老师</span>
