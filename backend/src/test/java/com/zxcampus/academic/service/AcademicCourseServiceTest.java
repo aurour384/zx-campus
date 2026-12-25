@@ -206,8 +206,8 @@ class AcademicCourseServiceTest {
                 item(1L, 4001L, null, "STAGE", "阶段一"),
                 item(2L, 4001L, 1L, "TOPIC", "专题一"),
                 lesson(3L, 4001L, 2L, "课题一", 6, true, "DISABLED", "LESSON"));
-        // 复制后按新版本 id 查目录：模拟真实落库，子项的 parent_id 指向新版本里的新 id
-        when(itemMapper.selectList(any())).thenAnswer(invocation -> newOutlineFor(4002L, outline));
+        // 第一次查询返回真实源目录（parent_id 指向源 id），复制落库后第二次查询才是重映射后的新结构
+        when(itemMapper.selectList(any())).thenReturn(outline).thenReturn(newOutlineFor(4002L, outline));
         doAnswer(invocation -> {
             CourseOutlineItemEntity entity = invocation.getArgument(0);
             entity.setId(switch (entity.getLevel()) {
@@ -249,6 +249,26 @@ class AcademicCourseServiceTest {
     }
 
     @Test
+    void reviseRejectsOutlineWithOrphanParent() {
+        CourseVersionEntity source = draftVersion();
+        source.setStatus("PUBLISHED");
+        when(versionMapper.selectById(4001L)).thenReturn(source);
+        when(versionMapper.selectList(any())).thenReturn(List.of());
+        when(itemMapper.selectList(any())).thenReturn(List.of(
+                item(1L, 4001L, null, "STAGE", "阶段一"),
+                item(2L, 4001L, 999L, "TOPIC", "孤儿专题")));
+        doAnswer(invocation -> {
+            CourseVersionEntity entity = invocation.getArgument(0);
+            entity.setId(4002L);
+            return 1;
+        }).when(versionMapper).insert(any(CourseVersionEntity.class));
+
+        assertThatThrownBy(() -> service.reviseCourseVersion("4001"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("COURSE_VERSION_OUTLINE_INVALID"));
+    }
+
+    @Test
     void nextRevisionCodeContinuesExistingRevisionLine() {
         when(versionMapper.selectList(any()))
                 .thenReturn(List.of(revisionOf("4001-v2"), revisionOf("4001-v3")))
@@ -259,7 +279,16 @@ class AcademicCourseServiceTest {
     }
 
     @Test
+    void nextRevisionCodeNormalizesExistingRevisionSuffix() {
+        when(versionMapper.selectList(any())).thenReturn(List.of(revisionOf("4001-v2")));
+
+        // 从 4001-v2 再修订归一化到 4001-v 演进线，取下一个空闲序号，而不是生成 4001-v2-v2
+        assertThat(service.nextRevisionCode("4001-v2")).isEqualTo("4001-v3");
+    }
+
+    @Test
     void publishRejectsVersionWhoseClassesAlreadyHaveAssignments() {
+        // 防御路径：DRAFT 版本本不可能绑定 ACTIVE 培养计划，此用例模拟库中脏数据命中拦截
         when(versionMapper.selectById(4001L)).thenReturn(draftVersion());
         TrainingPlanEntity plan = new TrainingPlanEntity();
         plan.setId(900L);

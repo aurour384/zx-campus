@@ -317,8 +317,9 @@ public class AcademicCourseService {
         if (!"DRAFT".equals(version.getStatus())) {
             throw conflict("COURSE_VERSION_ALREADY_PUBLISHED", "该课程版本已发布，无需重复发布");
         }
-        // 换版保护：已按旧版本开班并分配教师的班级，整班换版会让学生处于无人授课状态，因此发布即拒绝；
-        // 旧班继续按原版本查看教学内容，需要换版时为新课或新班新版本例。
+        // 防御性拦截（正常流程不可达）：培养计划只能绑定 PUBLISHED 版本，而这里第一步就要求 DRAFT，
+        // 所以 DRAFT 版本不应存在 ACTIVE 培养计划；仅当库里有脏数据时才可能命中。
+        // 真正防止「改写已发布版本」的是导入/改目录的 COURSE_VERSION_LOCKED，以及换版走修订稿流程。
         var staffedPlans = trainingPlanMapper.selectList(Wrappers.lambdaQuery(TrainingPlanEntity.class)
                 .eq(TrainingPlanEntity::getCourseVersionId, version.getId())
                 .eq(TrainingPlanEntity::getStatus, "ACTIVE"));
@@ -382,7 +383,7 @@ public class AcademicCourseService {
     }
 
     /**
-     * 甲03 换版：从已发布版本复制四级目录生成一份修订稿（DRAFT），编码为「父版本编码-v2」。
+     * 甲03 换版：从已发布版本复制四级目录生成一份修订稿（DRAFT），编码为「父版本编码-vN」。
      * 复制保留层级、课题名、核心技术、标准课时、排序、停用与核对标记——发布时仍会排除停用与未核对项，
      * 修订稿可以放心从整本目录开始改。旧版本与绑定旧版本的班级不受影响。
      */
@@ -423,16 +424,24 @@ public class AcademicCourseService {
         }
         List<CourseOutlineItemEntity> ordered = new ArrayList<>();
         appendPreOrder(roots, childrenByParent, ordered, new java.util.HashSet<>());
-        for (CourseOutlineItemEntity item : sourceItems) {
-            if (!ordered.contains(item)) {
-                ordered.add(item);
-            }
+        if (ordered.size() < sourceItems.size()) {
+            throw conflict("COURSE_VERSION_OUTLINE_INVALID",
+                    "目录层级异常：有 " + (sourceItems.size() - ordered.size())
+                            + " 项未挂到根下（孤儿或循环），无法生成修订稿");
         }
         Map<Long, Long> idMapping = new java.util.HashMap<>();
         for (CourseOutlineItemEntity item : ordered) {
             CourseOutlineItemEntity copy = new CourseOutlineItemEntity();
             copy.setCourseVersionId(revision.getId());
-            copy.setParentId(item.getParentId() == null ? null : idMapping.get(item.getParentId()));
+            Long newParentId = null;
+            if (item.getParentId() != null) {
+                newParentId = idMapping.get(item.getParentId());
+                if (newParentId == null) {
+                    throw conflict("COURSE_VERSION_OUTLINE_INVALID",
+                            "目录层级异常：项「" + item.getName() + "」的上级不属于该版本，无法生成修订稿");
+                }
+            }
+            copy.setParentId(newParentId);
             copy.setLevel(item.getLevel());
             copy.setName(item.getName());
             copy.setCoreTechnology(item.getCoreTechnology());
@@ -453,11 +462,14 @@ public class AcademicCourseService {
     }
 
     /**
-     * 修订稿编码：在父版本编码后追加 -vN，N 取「父版本名下已存在的最大序号 + 1」。
-     * 例如 4001 → 4001-v2 → 4001-v3；从 4001-v2 再修订也回到 4001-v3，保持同一条演进线。
+     * 修订稿编码：在父版本编码后追加 -vN，N 取「同一演进线已存在的最大序号 + 1」。
+     * 父版本本身是修订稿（如 4001-v2）时先剥离 -vN 后缀归一化到根编码，避免 4001-v2-v2 越叠越长：
+     * 4001 → 4001-v2 → 4001-v3；从 4001-v2 再修订同样得到 4001-v3，保持同一条演进线。
      */
     String nextRevisionCode(String baseVersionCode) {
-        String prefix = baseVersionCode + "-v";
+        String base = baseVersionCode.trim();
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("^(\\d+)(?:-v\\d+)?$").matcher(base);
+        String prefix = matcher.matches() ? matcher.group(1) + "-v" : base + "-v";
         int max = 1;
         List<CourseVersionEntity> existing = versionMapper.selectList(Wrappers.lambdaQuery(CourseVersionEntity.class)
                 .likeRight(CourseVersionEntity::getVersionCode, prefix));
@@ -478,6 +490,7 @@ public class AcademicCourseService {
      */
     public CourseVersionCompareView compareCourseVersions(String courseVersionId, String withVersionId) {
         CourseVersionEntity base = requireVersion(parseId(courseVersionId, "courseVersionId"));
+        // controller 的 @RequestParam("with") 已保证必填，这里的空值校验仅防御直接调用 service 的场景。
         Long withId = parseId(withVersionId, "with");
         if (withId == null) {
             throw ApiException.badRequest("VALIDATION_ERROR", "with 不能为空");
