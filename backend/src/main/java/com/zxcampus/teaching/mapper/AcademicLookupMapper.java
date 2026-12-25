@@ -24,6 +24,9 @@ public interface AcademicLookupMapper {
     @Select("SELECT name FROM academic_student WHERE id = #{studentId}")
     String findStudentName(@Param("studentId") Long studentId);
 
+    @Select("SELECT name FROM academic_teacher WHERE id = #{teacherId}")
+    String findTeacherName(@Param("teacherId") Long teacherId);
+
     @Select("SELECT COUNT(*) FROM academic_class WHERE id = #{classId} AND status = 'ACTIVE'")
     Long countClass(@Param("classId") Long classId);
 

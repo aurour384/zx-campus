@@ -9,6 +9,8 @@ import type {
   StudentProgressView,
   SubmissionDetailView,
   SubmissionReceiptView,
+  SubmissionReviewRequest,
+  SubmissionReviewView,
 } from '../types';
 
 export interface BatchItemRequest {
@@ -187,6 +189,18 @@ export async function fetchSubmissionDetail(
 ): Promise<SubmissionDetailView> {
   const { data } = await http.get<SubmissionDetailView>(
     `/teaching/assignment-batches/${encodeURIComponent(batchId)}/submissions/${encodeURIComponent(submissionId)}`,
+  );
+  return data;
+}
+
+export async function reviewSubmission(
+  batchId: string,
+  submissionId: string,
+  request: SubmissionReviewRequest,
+): Promise<SubmissionReviewView> {
+  const { data } = await http.post<SubmissionReviewView>(
+    `/teaching/assignment-batches/${encodeURIComponent(batchId)}/submissions/${encodeURIComponent(submissionId)}/reviews`,
+    request,
   );
   return data;
 }

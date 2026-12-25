@@ -93,8 +93,14 @@ export interface MyAssignmentView {
   scopeType: string;
   dueAt: string;
   publishedAt: string | null;
+  mySubmissionId: string | null;
   mySubmissionStatus: string | null;
   myVersionNo: number | null;
+  reviewDecision: string | null;
+  reviewComment: string | null;
+  reviewRequiredFix: string | null;
+  reviewedAt: string | null;
+  canResubmit: boolean;
   items: Array<{
     batchItemId: string;
     itemCode: string;
@@ -139,6 +145,8 @@ export interface SubmissionDetailView {
   branchUrl: string | null;
   snapshotSaved: boolean;
   snapshotNote: string | null;
+  latestVersion: boolean;
+  resubmittable: boolean;
   items: Array<{
     batchItemId: string;
     itemCode: string | null;
@@ -152,7 +160,33 @@ export interface SubmissionDetailView {
   versions: Array<{
     submissionId: string;
     versionNo: number;
+    previousSubmissionId: string | null;
     status: string;
     submittedAt: string;
+    reviews: SubmissionReviewView[];
   }>;
+  latestReview: SubmissionReviewView | null;
+}
+
+export interface SubmissionReviewView {
+  reviewId: string;
+  submissionId: string;
+  studentId: string;
+  versionNo: number;
+  decision: string;
+  comment: string;
+  requiredFix: string | null;
+  roundNo: number;
+  reviewedAt: string;
+  reviewerId: string;
+  reviewerName: string | null;
+  supersededByReviewId: string | null;
+  supersededAt: string | null;
+  submissionStatus: string;
+}
+
+export interface SubmissionReviewRequest {
+  decision: 'PASSED' | 'RETURNED';
+  comment: string;
+  requiredFix?: string;
 }

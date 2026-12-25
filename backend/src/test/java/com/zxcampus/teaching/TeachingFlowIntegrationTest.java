@@ -49,7 +49,8 @@ class TeachingFlowIntegrationTest {
     void resetAndSeed() {
         jdbcTemplate.update("DELETE FROM assignment_submission_item");
         jdbcTemplate.update("DELETE FROM submission_review");
-        jdbcTemplate.update("DELETE FROM assignment_submission");
+        // previous_submission_id 自引用外键，补交链必须先删新版本再删旧版本。
+        jdbcTemplate.update("DELETE FROM assignment_submission ORDER BY version_no DESC");
         jdbcTemplate.update("DELETE FROM assignment_batch_item");
         jdbcTemplate.update("DELETE FROM assignment_batch_receiver");
         jdbcTemplate.update("DELETE FROM assignment_batch");
@@ -241,6 +242,155 @@ class TeachingFlowIntegrationTest {
                         .session(otherTeacher).with(csrf()))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("NOT_CLASS_TEACHER"));
+    }
+
+    /** D3 联合检查①：V1 退回 → V2 补交 → 通过后，V1 原件与退回意见仍可回看。 */
+    @Test
+    void returnResubmitAndPassKeepVersionOneOriginalAndReviewComment() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String batchId = createBatch(teacher, List.of("3001"), "SINGLE_STUDENT", futureDueAt());
+        publish(teacher, batchId);
+
+        MockHttpSession student = login("student");
+        String[] itemIds = mineItemIds(student);
+        String v1Id = submitAssignment(student, batchId, itemIds, "第一版的需求文档");
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + v1Id + "/reviews")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"RETURNED","comment":"分支里没有需求文档","requiredFix":"补需求文档到 feat/student-3001 后补交"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.decision").value("RETURNED"))
+                .andExpect(jsonPath("$.roundNo").value(1))
+                .andExpect(jsonPath("$.reviewerId").value("2001"))
+                .andExpect(jsonPath("$.submissionStatus").value("RETURNED"));
+
+        mockMvc.perform(get("/api/v1/teaching/assignments/mine").session(student))
+                .andExpect(jsonPath("$[0].mySubmissionStatus").value("RETURNED"))
+                .andExpect(jsonPath("$[0].reviewComment").value("分支里没有需求文档"))
+                .andExpect(jsonPath("$[0].reviewRequiredFix").value("补需求文档到 feat/student-3001 后补交"))
+                .andExpect(jsonPath("$[0].canResubmit").value(true));
+
+        MvcResult resubmitted = mockMvc.perform(
+                        post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions")
+                                .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                                .content(submissionBody(itemIds[0], itemIds[1], "第二版补齐的需求文档")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.versionNo").value(2))
+                .andExpect(jsonPath("$.status").value("SUBMITTED"))
+                .andReturn();
+        String v2Id = JsonPath.read(
+                resubmitted.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.submissionId");
+
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches/" + batchId + "/submissions")
+                        .param("status", "SUBMITTED").session(teacher))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].versionNo").value(2));
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + v2Id + "/reviews")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"PASSED","comment":"补齐后通过"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.decision").value("PASSED"));
+
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + v1Id)
+                        .session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versionNo").value(1))
+                .andExpect(jsonPath("$.status").value("RETURNED"))
+                .andExpect(jsonPath("$.latestVersion").value(false))
+                .andExpect(jsonPath("$.latestReview.decision").value("RETURNED"))
+                .andExpect(jsonPath("$.latestReview.comment").value("分支里没有需求文档"))
+                .andExpect(jsonPath("$.items[0].textContent").value("第一版的需求文档"))
+                .andExpect(jsonPath("$.versions.length()").value(2))
+                .andExpect(jsonPath("$.versions[0].reviews[0].decision").value("RETURNED"))
+                .andExpect(jsonPath("$.versions[1].previousSubmissionId").value(v1Id))
+                .andExpect(jsonPath("$.versions[1].status").value("PASSED"));
+
+        mockMvc.perform(get("/api/v1/teaching/assignments/mine").session(student))
+                .andExpect(jsonPath("$[0].myVersionNo").value(2))
+                .andExpect(jsonPath("$[0].reviewDecision").value("PASSED"))
+                .andExpect(jsonPath("$[0].canResubmit").value(false));
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + v1Id + "/reviews")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"PASSED","comment":"误操作"}
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SUBMISSION_SUPERSEDED"));
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(submissionBody(itemIds[0], itemIds[1], "通过后再交一版")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SUBMISSION_ALREADY_PASSED"));
+    }
+
+    /** D3 联合检查②：另一班老师打不开提交记录，也不能下结论。 */
+    @Test
+    void otherClassTeacherCannotOpenSubmissionRecordOrReview() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String batchId = createBatch(teacher, List.of("3001"), "SINGLE_STUDENT", futureDueAt());
+        publish(teacher, batchId);
+        MockHttpSession student = login("student");
+        String submissionId = submitAssignment(student, batchId, mineItemIds(student), "需求文档");
+
+        MockHttpSession otherTeacher = login("teacher2");
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + submissionId)
+                        .session(otherTeacher))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_CLASS_TEACHER"));
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + submissionId + "/reviews")
+                        .session(otherTeacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"PASSED","comment":"越权通过"}
+                                """))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_CLASS_TEACHER"));
+
+        Integer reviews = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM submission_review WHERE submission_id = ?", Integer.class, Long.parseLong(submissionId));
+        assertThat(reviews).isZero();
+    }
+
+    private String futureDueAt() {
+        return java.time.OffsetDateTime.now(java.time.ZoneId.of("Asia/Shanghai"))
+                .plusDays(10).withNano(0).toString();
+    }
+
+    private String[] mineItemIds(MockHttpSession student) throws Exception {
+        MvcResult mine = mockMvc.perform(get("/api/v1/teaching/assignments/mine").session(student))
+                .andExpect(status().isOk())
+                .andReturn();
+        String mineJson = mine.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        return new String[] {
+                JsonPath.read(mineJson, "$[0].items[0].batchItemId"),
+                JsonPath.read(mineJson, "$[0].items[1].batchItemId")
+        };
+    }
+
+    private String submissionBody(String textItemId, String branchItemId, String text) {
+        return """
+                {"summary":"提交说明","repoUrl":"https://github.com/aurour384/zx-campus",
+                 "branchUrl":"https://github.com/aurour384/zx-campus/tree/feat/student-3001",
+                 "items":[{"batchItemId":"%s","textContent":"%s"},
+                          {"batchItemId":"%s","externalUrl":"https://github.com/aurour384/zx-campus/tree/feat/student-3001"}]}
+                """.formatted(textItemId, text, branchItemId);
+    }
+
+    private String submitAssignment(MockHttpSession student, String batchId, String[] itemIds, String text)
+            throws Exception {
+        MvcResult submitted = mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(submissionBody(itemIds[0], itemIds[1], text)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(submitted.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.submissionId");
     }
 
     @Test
