@@ -148,6 +148,41 @@ class TeachingBatchRecordQueryAdapterTest {
         assertThat(passed.total()).isZero();
     }
 
+    @Test
+    void listAndDetailResolveCourseNameFromSameAcademicClassSource() {
+        stubAcademicDirectory();
+        when(courseService.listCourseVersions()).thenReturn(List.of(
+                new CourseVersionView("4001", "V20261224-JOINT", "Web 全栈实战", "PUBLISHED", null),
+                new CourseVersionView("4002", "V20261225-OLD", "旧版课程名", "PUBLISHED", null)));
+        when(batchService.list(TEACHER, null, null)).thenReturn(List.of(new BatchSummaryView(
+                "6", "AB-20261224-006", "1001", "D2 联调批次", "WHOLE_CLASS", "PUBLISHED",
+                DUE, DUE, 1, 0)));
+        // 乙批次上残留旧 courseVersionId(4002)，甲班级当前版本为 4001：列表与详情都应以班级视图为准
+        when(batchService.detail(TEACHER, "6")).thenReturn(batchView("4002"));
+        when(submissionService.listForTeacher(TEACHER, "6", null)).thenReturn(List.of());
+
+        String listCourseName = adapter.listBatches(TEACHER).get(0).courseName();
+        String detailCourseName = adapter.findBatch(TEACHER, "6").orElseThrow().courseName();
+
+        assertThat(listCourseName).isEqualTo("Web 全栈实战");
+        assertThat(detailCourseName).isEqualTo(listCourseName);
+    }
+
+    @Test
+    void detailFallsBackToBatchCourseWhenClassViewMissing() {
+        stubAcademicDirectory();
+        when(batchService.detail(TEACHER, "6")).thenReturn(new BatchView(
+                "6", "AB-20261224-006", "9999", "4001", "5003", "2001",
+                "D2 联调批次", "任务说明", null, null, null, null,
+                "WHOLE_CLASS", 0, "PUBLISHED", DUE, DUE, 1, List.of(), List.of()));
+        when(submissionService.listForTeacher(TEACHER, "6", null)).thenReturn(List.of());
+
+        BatchRecord batch = adapter.findBatch(TEACHER, "6").orElseThrow();
+
+        assertThat(batch.className()).isEqualTo("9999");
+        assertThat(batch.courseName()).isEqualTo("Web 全栈实战");
+    }
+
     private static void assertForbidden(org.assertj.core.api.ThrowableAssert.ThrowingCallable callable) {
         assertThatThrownBy(callable)
                 .isInstanceOf(ApiException.class)
@@ -169,8 +204,12 @@ class TeachingBatchRecordQueryAdapterTest {
     }
 
     private static BatchView batchView() {
+        return batchView("4001");
+    }
+
+    private static BatchView batchView(String courseVersionId) {
         return new BatchView(
-                "6", "AB-20261224-006", "1001", "4001", "5003", "2001",
+                "6", "AB-20261224-006", "1001", courseVersionId, "5003", "2001",
                 "D2 联调批次", "任务说明", null, null, null, null,
                 "WHOLE_CLASS", 1, "PUBLISHED", DUE, DUE, 1,
                 List.of(new BatchView.Item("67", "TEXT", "提交说明", "TEXT", true, 0, null)),
