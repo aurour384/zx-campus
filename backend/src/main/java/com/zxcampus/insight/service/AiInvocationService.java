@@ -15,6 +15,11 @@ import com.zxcampus.insight.port.AiInvocation;
 import com.zxcampus.insight.port.AiInvocationAttempt;
 import com.zxcampus.insight.port.AiInvocationRepository;
 import com.zxcampus.insight.port.AiInvocationStatus;
+import com.zxcampus.insight.port.AiTask;
+import com.zxcampus.insight.port.AiTaskCompletion;
+import com.zxcampus.insight.port.AiTaskHandler;
+import com.zxcampus.insight.port.AiTaskStatus;
+import com.zxcampus.insight.port.AiTaskType;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -25,6 +30,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 丙03 · I11 统一调用入口与追溯。
+ * 发起与重试均先写入调用记录并入队 MySQL 任务表（insight_ai_task），立即返回任务编号，
+ * 由有界线程池异步执行能力调用；执行结果保留各次尝试与原因。
+ */
 @Service
 public class AiInvocationService {
 
@@ -32,17 +42,32 @@ public class AiInvocationService {
 
     private final AiInvocationRepository repository;
     private final AiCapabilityPort capabilityPort;
+    private final AiTaskService taskService;
     private final Clock clock;
 
     @Autowired
-    public AiInvocationService(AiInvocationRepository repository, AiCapabilityPort capabilityPort) {
-        this(repository, capabilityPort, Clock.system(CST));
+    public AiInvocationService(AiInvocationRepository repository, AiCapabilityPort capabilityPort,
+            AiTaskService taskService) {
+        this(repository, capabilityPort, taskService, Clock.system(CST));
     }
 
-    AiInvocationService(AiInvocationRepository repository, AiCapabilityPort capabilityPort, Clock clock) {
+    AiInvocationService(AiInvocationRepository repository, AiCapabilityPort capabilityPort,
+            AiTaskService taskService, Clock clock) {
         this.repository = repository;
         this.capabilityPort = capabilityPort;
+        this.taskService = taskService;
         this.clock = clock;
+        taskService.register(AiTaskType.AI_INVOCATION, new AiTaskHandler() {
+            @Override
+            public void execute(AiTask task, AiTaskCompletion completion) {
+                executeInvocationTask(task, completion);
+            }
+
+            @Override
+            public void onTaskFailed(AiTask task, String errorCode, String errorMessage) {
+                failInvocationTask(task, errorCode, errorMessage);
+            }
+        });
     }
 
     @Transactional
@@ -57,7 +82,9 @@ public class AiInvocationService {
                 trimToNull(request.resultTarget()),
                 trimToNull(request.inputPayload()),
                 now());
-        return execute(repository.save(pending));
+        AiInvocation saved = repository.save(pending);
+        AiTask task = taskService.enqueue(AiTaskType.AI_INVOCATION, String.valueOf(saved.id()), null);
+        return detail(saved.id(), String.valueOf(task.id()));
     }
 
     @Transactional
@@ -66,7 +93,9 @@ public class AiInvocationService {
         if (invocation.status() != AiInvocationStatus.FAILED) {
             throw ApiException.badRequest("AI_INVOCATION_NOT_RETRYABLE", "只有失败的调用可以重试");
         }
-        return execute(invocation);
+        repository.update(invocation.withProcessing(now()));
+        AiTask task = taskService.enqueue(AiTaskType.AI_INVOCATION, String.valueOf(id), null);
+        return detail(id, String.valueOf(task.id()));
     }
 
     @Transactional
@@ -113,34 +142,73 @@ public class AiInvocationService {
 
     @Transactional(readOnly = true)
     public AiInvocationDetailView detail(long id) {
+        String taskId = taskService.latestTask(AiTaskType.AI_INVOCATION, String.valueOf(id))
+                .map(view -> view.id()).orElse(null);
+        return detail(id, taskId);
+    }
+
+    private AiInvocationDetailView detail(long id, String taskId) {
         AiInvocation invocation = requireInvocation(id);
         List<AiAttemptView> attempts = repository.findAttempts(id).stream()
                 .map(AiAttemptView::from)
                 .toList();
-        return new AiInvocationDetailView(AiInvocationView.from(invocation), attempts);
+        return new AiInvocationDetailView(AiInvocationView.from(invocation), attempts, taskId);
     }
 
-    private AiInvocationDetailView execute(AiInvocation invocation) {
+    /**
+     * 异步执行一次调用：调用能力 → 条件完成任务（若已被超时回收则丢弃迟到结果）→ 写尝试与调用状态。
+     * 人工确认后迟到的结果单独留存（lateResult=true），不覆盖确认版。
+     */
+    private void executeInvocationTask(AiTask task, AiTaskCompletion completion) {
+        long id = Long.parseLong(task.bizRef());
+        AiInvocation invocation = requireInvocation(id);
         LocalDateTime startedAt = now();
-        AiInvocation processing = repository.update(invocation.withProcessing(startedAt));
-        AiCapabilityResult result = invokeCapability(processing);
+        repository.update(invocation.withProcessing(startedAt));
+        AiCapabilityResult result = invokeCapability(invocation);
         LocalDateTime finishedAt = now();
-        int attemptNo = nextAttemptNo(repository.findAttempts(processing.id()));
+        int attemptNo = nextAttemptNo(repository.findAttempts(id));
         AiInvocationAttempt attempt = result.success()
-                ? new AiInvocationAttempt(null, processing.id(), attemptNo, AiAttemptStatus.SUCCEEDED,
+                ? new AiInvocationAttempt(null, id, attemptNo, AiAttemptStatus.SUCCEEDED,
                         result.simulated(), result.output(), null, null, false, startedAt, finishedAt, finishedAt)
-                : new AiInvocationAttempt(null, processing.id(), attemptNo, AiAttemptStatus.FAILED,
+                : new AiInvocationAttempt(null, id, attemptNo, AiAttemptStatus.FAILED,
                         result.simulated(), null,
                         result.errorCode() == null ? "UNKNOWN_ERROR" : result.errorCode(),
                         result.errorMessage() == null ? "能力调用失败" : result.errorMessage(),
                         false, startedAt, finishedAt, finishedAt);
-        saveAttemptOrConflict(attempt);
+        if (!completion.complete(AiTaskStatus.SUCCEEDED, null, null)) {
+            return;
+        }
+        AiInvocation latest = requireInvocation(id);
+        if (latest.status() == AiInvocationStatus.MANUAL_HANDLED) {
+            AiInvocationAttempt late = new AiInvocationAttempt(null, id, attemptNo, attempt.status(),
+                    attempt.simulated(), attempt.output(), attempt.errorCode(), attempt.errorMessage(),
+                    true, startedAt, finishedAt, finishedAt);
+            saveAttemptOrConflict(late);
+            return;
+        }
+        try {
+            saveAttemptOrConflict(attempt);
+        } catch (ApiException ex) {
+            repository.update(latest.withAttemptResult(AiInvocationStatus.FAILED,
+                    "AI_ATTEMPT_CONFLICT", "该调用正在被并发处理，请稍后重试", result.simulated(), finishedAt));
+            return;
+        }
         AiInvocation updated = result.success()
-                ? processing.withAttemptResult(AiInvocationStatus.SUCCEEDED, null, null, result.simulated(), finishedAt)
-                : processing.withAttemptResult(AiInvocationStatus.FAILED,
+                ? latest.withAttemptResult(AiInvocationStatus.SUCCEEDED, null, null, result.simulated(), finishedAt)
+                : latest.withAttemptResult(AiInvocationStatus.FAILED,
                         attempt.errorCode(), attempt.errorMessage(), result.simulated(), finishedAt);
         repository.update(updated);
-        return detail(processing.id());
+    }
+
+    private void failInvocationTask(AiTask task, String errorCode, String errorMessage) {
+        long id = Long.parseLong(task.bizRef());
+        repository.findById(id).ifPresent(invocation -> {
+            if (invocation.status() == AiInvocationStatus.PENDING
+                    || invocation.status() == AiInvocationStatus.PROCESSING) {
+                repository.update(invocation.withAttemptResult(AiInvocationStatus.FAILED,
+                        errorCode, errorMessage, invocation.simulated(), now()));
+            }
+        });
     }
 
     private AiCapabilityResult invokeCapability(AiInvocation invocation) {

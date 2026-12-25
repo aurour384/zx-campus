@@ -54,4 +54,12 @@ public record RecordingEvaluation(
                 RecordingEvaluationStatus.EVAL_FAILED, transcriptText, transcriptVersion, transcriptError,
                 transcriptSimulated, evaluationOutput, version, error, newSimulated, createdBy, createdAt, now);
     }
+
+    /** 重试转写时回到 TRANSCRIBING（保留已有转写文本与评价内容，清除上次转写失败原因）。 */
+    public RecordingEvaluation withTranscribing(LocalDateTime now) {
+        return new RecordingEvaluation(id, recordingId, sessionRef, teachingRequirement,
+                RecordingEvaluationStatus.TRANSCRIBING, transcriptText, transcriptVersion, null,
+                transcriptSimulated, evaluationOutput, evaluationVersion, evaluationError, simulated,
+                createdBy, createdAt, now);
+    }
 }
