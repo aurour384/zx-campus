@@ -13,6 +13,7 @@ import com.zxcampus.academic.dto.ClassView;
 import com.zxcampus.academic.dto.RosterView;
 import com.zxcampus.academic.dto.TeacherView;
 import com.zxcampus.academic.service.AcademicDirectoryService;
+import com.zxcampus.academic.service.AcademicHandoverService;
 import com.zxcampus.academic.service.AcademicScopeService;
 import com.zxcampus.common.security.SecurityConfig;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
@@ -39,6 +40,9 @@ class AcademicDirectoryControllerTest {
 
     @MockitoBean
     private AcademicScopeService scopeService;
+
+    @MockitoBean
+    private AcademicHandoverService handoverService;
 
     @Test
     void createTeacherReturns201WithStringId() throws Exception {
@@ -72,5 +76,22 @@ class AcademicDirectoryControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.classInfo.classId").value("1001"))
                 .andExpect(jsonPath("$.students").isArray());
+    }
+
+    @Test
+    void handoverReturnsTransferredAndPreservedCounts() throws Exception {
+        when(handoverService.handover(eq("2001"), any())).thenReturn(
+                new com.zxcampus.academic.dto.TeacherHandoverView(
+                        "2001", "张豪", "2002", "接任老师", "岗位调整",
+                        List.of("1001"), List.of("11"), List.of(), List.of("7"), List.of("3"),
+                        4, 2, 1));
+
+        mockMvc.perform(post("/api/v1/academic/teachers/2001/handover")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"successorTeacherId\":\"2002\",\"reason\":\"岗位调整\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transferredClassIds[0]").value("1001"))
+                .andExpect(jsonPath("$.preservedSessionCount").value(4))
+                .andExpect(jsonPath("$.preservedReviewCount").value(2));
     }
 }

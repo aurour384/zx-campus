@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.zxcampus.academic.controller.AcademicDirectoryController;
 import com.zxcampus.academic.service.AcademicDirectoryService;
+import com.zxcampus.academic.service.AcademicHandoverService;
 import com.zxcampus.academic.service.AcademicScopeService;
 import com.zxcampus.platform.entity.PlatformAccount;
 import com.zxcampus.platform.mapper.PlatformAccountMapper;
@@ -44,6 +45,9 @@ class SecurityRevocationAccessTest {
 
     @MockitoBean
     private AcademicScopeService academicScopeService;
+
+    @MockitoBean
+    private AcademicHandoverService academicHandoverService;
 
     @Test
     void revokedAdminSessionCannotAccessAcademicManagement() throws Exception {

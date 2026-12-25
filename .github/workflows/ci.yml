@@ -85,4 +85,4 @@ jobs:
           cache: maven
       - name: Teaching flow, file cleanup audit and course-version revision on MySQL 8.4
         working-directory: backend
-        run: bash ./mvnw -B -Dtest=TeachingFlowIntegrationTest,PlatformFileCleanupAuditIntegrationTest,LessonPrepIntegrationTest,CourseVersionRevisionIntegrationTest test
+        run: bash ./mvnw -B -Dtest=TeachingFlowIntegrationTest,PlatformFileCleanupAuditIntegrationTest,LessonPrepIntegrationTest,CourseVersionRevisionIntegrationTest,AcademicD4HandoverDraftIntegrationTest test

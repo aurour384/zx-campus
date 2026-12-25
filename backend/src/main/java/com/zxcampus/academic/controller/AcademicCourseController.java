@@ -1,14 +1,19 @@
 package com.zxcampus.academic.controller;
 
+import com.zxcampus.academic.dto.CourseDraftRequest;
+import com.zxcampus.academic.dto.CourseDraftView;
 import com.zxcampus.academic.dto.CoursePublicationView;
 import com.zxcampus.academic.dto.AcademicCourseCompareViews.CourseVersionCompareView;
 import com.zxcampus.academic.dto.CourseVersionRequest;
 import com.zxcampus.academic.dto.CourseVersionRevisionView;
 import com.zxcampus.academic.dto.CourseVersionView;
+import com.zxcampus.academic.dto.DraftReviewRequest;
+import com.zxcampus.academic.dto.DraftReviewView;
 import com.zxcampus.academic.dto.OutlineImportRequest;
 import com.zxcampus.academic.dto.OutlineImportView;
 import com.zxcampus.academic.dto.OutlineItemRequest;
 import com.zxcampus.academic.dto.OutlineItemView;
+import com.zxcampus.academic.service.AcademicCourseDraftService;
 import com.zxcampus.academic.service.AcademicCourseService;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -27,9 +32,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AcademicCourseController {
 
     private final AcademicCourseService service;
+    private final AcademicCourseDraftService draftService;
 
-    public AcademicCourseController(AcademicCourseService service) {
+    public AcademicCourseController(AcademicCourseService service, AcademicCourseDraftService draftService) {
         this.service = service;
+        this.draftService = draftService;
     }
 
     @GetMapping
@@ -40,6 +47,19 @@ public class AcademicCourseController {
     @PostMapping
     public ResponseEntity<CourseVersionView> createCourseVersion(@Valid @RequestBody CourseVersionRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createCourseVersion(request));
+    }
+
+    /** 甲07：生成课程草案（全部课题 ai_reviewed=0，发布前须人工核对入稿）。 */
+    @PostMapping("/drafts")
+    public ResponseEntity<CourseDraftView> generateCourseDraft(@Valid @RequestBody CourseDraftRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(draftService.generateCourseDraft(request));
+    }
+
+    /** 甲07：人工核对草案课题，核对通过后才可随整稿发布。 */
+    @PostMapping("/{courseVersionId}/draft-review")
+    public DraftReviewView reviewDraft(
+            @PathVariable String courseVersionId, @Valid @RequestBody DraftReviewRequest request) {
+        return draftService.reviewDraft(courseVersionId, request);
     }
 
     @GetMapping("/{courseVersionId}/outline-items")

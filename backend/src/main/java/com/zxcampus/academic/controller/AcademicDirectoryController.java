@@ -7,9 +7,12 @@ import com.zxcampus.academic.dto.ClassView;
 import com.zxcampus.academic.dto.RosterView;
 import com.zxcampus.academic.dto.StudentRequest;
 import com.zxcampus.academic.dto.StudentView;
+import com.zxcampus.academic.dto.TeacherHandoverRequest;
+import com.zxcampus.academic.dto.TeacherHandoverView;
 import com.zxcampus.academic.dto.TeacherRequest;
 import com.zxcampus.academic.dto.TeacherView;
 import com.zxcampus.academic.service.AcademicDirectoryService;
+import com.zxcampus.academic.service.AcademicHandoverService;
 import com.zxcampus.academic.service.AcademicScopeService;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
 import jakarta.validation.Valid;
@@ -31,10 +34,13 @@ public class AcademicDirectoryController {
 
     private final AcademicDirectoryService service;
     private final AcademicScopeService scopeService;
+    private final AcademicHandoverService handoverService;
 
-    public AcademicDirectoryController(AcademicDirectoryService service, AcademicScopeService scopeService) {
+    public AcademicDirectoryController(AcademicDirectoryService service, AcademicScopeService scopeService,
+            AcademicHandoverService handoverService) {
         this.service = service;
         this.scopeService = scopeService;
+        this.handoverService = handoverService;
     }
 
     @GetMapping("/teachers")
@@ -51,6 +57,19 @@ public class AcademicDirectoryController {
     public TeacherView bindTeacherAccount(
             @PathVariable String teacherId, @Valid @RequestBody AccountBindingRequest request) {
         return service.bindTeacherAccount(teacherId, request);
+    }
+
+    /** 甲01：交接清单预览（当前职责与保留原值的历史证据）。 */
+    @GetMapping("/teachers/{teacherId}/handover-preview")
+    public TeacherHandoverView handoverPreview(@PathVariable String teacherId) {
+        return handoverService.preview(teacherId);
+    }
+
+    /** 甲01 / 甲02：执行教师交接，仅转移当前职责与待批事项，不改旧授课人与旧审核人。 */
+    @PostMapping("/teachers/{teacherId}/handover")
+    public TeacherHandoverView handover(
+            @PathVariable String teacherId, @Valid @RequestBody TeacherHandoverRequest request) {
+        return handoverService.handover(teacherId, request);
     }
 
     @GetMapping("/classes")

@@ -1,15 +1,19 @@
 package com.zxcampus.academic.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.zxcampus.academic.dto.CourseDraftView;
 import com.zxcampus.academic.dto.CoursePublicationView;
 import com.zxcampus.academic.dto.CourseVersionView;
+import com.zxcampus.academic.dto.DraftReviewView;
 import com.zxcampus.academic.dto.OutlineImportView;
+import com.zxcampus.academic.service.AcademicCourseDraftService;
 import com.zxcampus.academic.service.AcademicCourseService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -29,6 +33,9 @@ class AcademicCourseControllerTest {
 
     @MockitoBean
     private AcademicCourseService service;
+
+    @MockitoBean
+    private AcademicCourseDraftService draftService;
 
     @Test
     void createCourseVersionReturns201WithStringId() throws Exception {
@@ -93,5 +100,31 @@ class AcademicCourseControllerTest {
                         .param("status", "ACTIVE").param("aiReviewed", "true"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
+    void generateCourseDraftReturns201WithSimulatedFlag() throws Exception {
+        when(draftService.generateCourseDraft(any())).thenReturn(
+                new CourseDraftView("9501", "9501-v1", "1", "9", true, 1, List.of()));
+
+        mockMvc.perform(post("/api/v1/academic/course-versions/drafts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"versionCode\":\"9501-v1\",\"name\":\"Web 全栈课程\",\"initiatorId\":\"2001\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.invocationId").value("1"))
+                .andExpect(jsonPath("$.simulated").value(true))
+                .andExpect(jsonPath("$.unreviewedCount").value(1));
+    }
+
+    @Test
+    void reviewDraftMarksReviewedAndCanPublish() throws Exception {
+        when(draftService.reviewDraft(eq("9501"), any())).thenReturn(
+                new DraftReviewView("9501", 1, 0, true));
+
+        mockMvc.perform(post("/api/v1/academic/course-versions/9501/draft-review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"itemIds\":[\"4\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canPublish").value(true));
     }
 }
