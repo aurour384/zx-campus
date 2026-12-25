@@ -48,12 +48,38 @@ class RecordingEvaluationServiceTest {
         assertThat(view.evaluationOutput()).isEqualTo("模拟评价：教学环节完整……");
         assertThat(view.evaluationVersion()).isEqualTo("v1.0");
         assertThat(view.simulated()).isTrue();
+        assertThat(view.transcriptSimulated()).isTrue();
         assertThat(view.evaluationAttempts()).hasSize(1);
         assertThat(view.evaluationAttempts().get(0).status()).isEqualTo("SUCCEEDED");
         assertThat(capabilityPort.requests).hasSize(2);
         assertThat(capabilityPort.requests.get(0).capabilityCode()).isEqualTo("SCREENING_TRANSCRIBE");
         assertThat(capabilityPort.requests.get(1).capabilityCode()).isEqualTo("RECORDING_EVALUATION");
         assertThat(capabilityPort.requests.get(1).inputPayload()).isEqualTo("模拟转写：课堂讲述……");
+    }
+
+    @Test
+    void realTranscriptAndSimulatedEvaluationAreRecordedSeparately() {
+        capabilityPort.enqueue(AiCapabilityResult.succeeded(false, "真实转写：这节课讲解了需求分析与原型评审。"));
+        capabilityPort.enqueue(AiCapabilityResult.succeeded(true, "模拟评价：教学环节完整……"));
+
+        RecordingEvaluationView view = service.create(request("rec-real-01", "v1.0", "v1.0"));
+
+        assertThat(view.status()).isEqualTo("EVALUATED");
+        assertThat(view.transcriptSimulated()).isFalse();
+        assertThat(view.simulated()).isTrue();
+        assertThat(view.transcriptText()).contains("真实转写");
+        assertThat(view.evaluationOutput()).contains("模拟评价");
+    }
+
+    @Test
+    void transcriptFailureRecordsRealSourceFlag() {
+        capabilityPort.enqueue(AiCapabilityResult.failed(false, "LFASR_ERROR", "转写超时"));
+
+        RecordingEvaluationView failed = service.create(request("rec-real-02", "v1.0", "v1.0"));
+
+        assertThat(failed.status()).isEqualTo("TRANSCRIBE_FAILED");
+        assertThat(failed.transcriptSimulated()).isFalse();
+        assertThat(failed.transcriptError()).contains("LFASR_ERROR");
     }
 
     @Test
@@ -174,7 +200,8 @@ class RecordingEvaluationServiceTest {
             RecordingEvaluation saved = new RecordingEvaluation(evaluationSeq.incrementAndGet(),
                     evaluation.recordingId(), evaluation.sessionRef(), evaluation.teachingRequirement(),
                     evaluation.status(), evaluation.transcriptText(), evaluation.transcriptVersion(),
-                    evaluation.transcriptError(), evaluation.evaluationOutput(), evaluation.evaluationVersion(),
+                    evaluation.transcriptError(), evaluation.transcriptSimulated(),
+                    evaluation.evaluationOutput(), evaluation.evaluationVersion(),
                     evaluation.evaluationError(), evaluation.simulated(), evaluation.createdBy(),
                     evaluation.createdAt(), evaluation.updatedAt());
             evaluations.put(saved.id(), saved);

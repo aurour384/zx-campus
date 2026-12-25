@@ -79,6 +79,7 @@ public class MybatisRecordingEvaluationRepository implements RecordingEvaluation
         entity.setTranscriptText(evaluation.transcriptText());
         entity.setTranscriptVersion(evaluation.transcriptVersion());
         entity.setTranscriptError(evaluation.transcriptError());
+        entity.setTranscriptSimulated(evaluation.transcriptSimulated());
         entity.setEvaluationOutput(evaluation.evaluationOutput());
         entity.setEvaluationVersion(evaluation.evaluationVersion());
         entity.setEvaluationError(evaluation.evaluationError());
@@ -93,8 +94,9 @@ public class MybatisRecordingEvaluationRepository implements RecordingEvaluation
         return new RecordingEvaluation(
                 entity.getId(), entity.getRecordingId(), entity.getSessionRef(), entity.getTeachingRequirement(),
                 RecordingEvaluationStatus.valueOf(entity.getStatus()), entity.getTranscriptText(),
-                entity.getTranscriptVersion(), entity.getTranscriptError(), entity.getEvaluationOutput(),
-                entity.getEvaluationVersion(), entity.getEvaluationError(), Boolean.TRUE.equals(entity.getSimulated()),
+                entity.getTranscriptVersion(), entity.getTranscriptError(), entity.getTranscriptSimulated(),
+                entity.getEvaluationOutput(), entity.getEvaluationVersion(), entity.getEvaluationError(),
+                Boolean.TRUE.equals(entity.getSimulated()),
                 entity.getCreatedBy(), entity.getCreatedAt(), entity.getUpdatedAt());
     }
 
