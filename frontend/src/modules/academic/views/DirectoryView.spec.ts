@@ -1,5 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAuthStore } from '@/modules/platform/stores/auth';
 import * as directoryApi from '../api/directory';
 import DirectoryView from './DirectoryView.vue';
 
@@ -17,6 +19,15 @@ vi.mock('../api/directory', () => ({
 }));
 
 const api = vi.mocked(directoryApi);
+
+const adminUser = {
+  accountId: '9001',
+  username: 'admin',
+  displayName: '系统管理员',
+  roles: ['ADMIN'],
+  activeRole: 'ADMIN',
+  menus: [],
+};
 
 const teacher = {
   teacherId: '2001',
@@ -55,6 +66,10 @@ const student = {
 describe('DirectoryView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setActivePinia(createPinia());
+    const auth = useAuthStore();
+    auth.user = { ...adminUser };
+    auth.loaded = true;
     api.fetchTeachers.mockResolvedValue([teacher]);
     api.fetchClasses.mockResolvedValue([classInfo]);
     api.fetchStudents.mockResolvedValue([student]);
@@ -132,5 +147,20 @@ describe('DirectoryView', () => {
 
     expect(wrapper.find('[role="alert"]').text()).toContain('服务暂时不可用');
     expect(wrapper.find('[role="alert"] button').text()).toBe('重试');
+  });
+
+  it('teacher role only loads classes and hides admin forms', async () => {
+    const auth = useAuthStore();
+    auth.user = { ...adminUser, roles: ['TEACHER'], activeRole: 'TEACHER' };
+    const wrapper = mount(DirectoryView);
+    await flushPromises();
+
+    expect(api.fetchClasses).toHaveBeenCalled();
+    expect(api.fetchTeachers).not.toHaveBeenCalled();
+    expect(api.fetchStudents).not.toHaveBeenCalled();
+    expect(api.fetchUnassignedStudents).not.toHaveBeenCalled();
+    expect(api.fetchRoster).toHaveBeenCalledWith('1001');
+    expect(wrapper.find('[data-test="submit-teacher"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('当前角色仅可查看班级名册');
   });
 });

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useAuthStore } from '@/modules/platform/stores/auth';
 import {
   assignStudentClass,
   bindTeacherAccount,
@@ -13,6 +14,12 @@ import {
   fetchUnassignedStudents,
 } from '../api/directory';
 import type { ClassView, RosterView, StudentView, TeacherView } from '../types';
+
+const auth = useAuthStore();
+/** TEACHER 只能读班级与名册，教师建档、学生档案等管理接口仅 ADMIN 放行。 */
+const isAdmin = computed(
+  () => auth.user?.activeRole === 'ADMIN' || (auth.user?.roles ?? []).includes('ADMIN'),
+);
 
 const teachers = ref<TeacherView[]>([]);
 const classes = ref<ClassView[]>([]);
@@ -49,18 +56,23 @@ async function loadAll(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
-    const [teacherList, classList, studentList, unassignedList] = await Promise.all([
-      fetchTeachers(),
-      fetchClasses(),
-      fetchStudents(),
-      fetchUnassignedStudents(),
-    ]);
-    teachers.value = teacherList;
-    classes.value = classList;
-    students.value = studentList;
-    unassignedStudents.value = unassignedList;
-    if (!selectedClassId.value && classList.length > 0) {
-      selectedClassId.value = classList[0].classId;
+    if (isAdmin.value) {
+      const [teacherList, classList, studentList, unassignedList] = await Promise.all([
+        fetchTeachers(),
+        fetchClasses(),
+        fetchStudents(),
+        fetchUnassignedStudents(),
+      ]);
+      teachers.value = teacherList;
+      classes.value = classList;
+      students.value = studentList;
+      unassignedStudents.value = unassignedList;
+    } else {
+      // 教师角色只放行 /academic/classes 与名册；教师/学生管理接口会 403，不能一起 Promise.all。
+      classes.value = await fetchClasses();
+    }
+    if (!selectedClassId.value && classes.value.length > 0) {
+      selectedClassId.value = classes.value[0].classId;
     }
     await loadRoster();
   } catch (err) {
@@ -253,7 +265,7 @@ onMounted(loadAll);
       </template>
       <p v-else class="muted">暂无班级或尚未选择班级。</p>
 
-      <div v-if="unassignedStudents.length > 0" class="sub-block">
+      <div v-if="isAdmin && unassignedStudents.length > 0" class="sub-block">
         <h3>待分班学生</h3>
         <p class="muted">未分班时仅提示待安排，不展示其他班课表。</p>
         <div v-for="student in unassignedStudents" :key="student.studentId" class="assignment-row">
@@ -267,7 +279,11 @@ onMounted(loadAll);
       </div>
     </section>
 
-    <div class="grid">
+    <p v-if="!isAdmin" class="muted">
+      当前角色仅可查看班级名册；教师建档、建班与分班由管理员操作。
+    </p>
+
+    <div v-if="isAdmin" class="grid">
       <section class="panel">
         <h2>教师建档（甲01）</h2>
         <form class="form" @submit.prevent="submitTeacher">
