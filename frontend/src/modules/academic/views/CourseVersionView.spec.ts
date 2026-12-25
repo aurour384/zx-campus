@@ -8,6 +8,8 @@ vi.mock('../api/course', () => ({
   createCourseVersion: vi.fn(),
   fetchOutlineItems: vi.fn(),
   addOutlineItem: vi.fn(),
+  importOutlineItems: vi.fn(),
+  exportOutlineItems: vi.fn(),
   publishCourseVersion: vi.fn(),
   fetchPublication: vi.fn(),
 }));
@@ -152,5 +154,45 @@ describe('CourseVersionView', () => {
 
     expect(api.publishCourseVersion).toHaveBeenCalledWith('4001');
     expect(wrapper.find('[role="status"]').text()).toContain('整稿发布完成');
+  });
+
+  it('exports only the rows matching the current filter', async () => {
+    api.exportOutlineItems.mockResolvedValue([lesson]);
+    const wrapper = mount(CourseVersionView);
+    await flushPromises();
+
+    await wrapper.find('[data-test="filter-keyword"]').setValue('Vue');
+    await wrapper.find('[data-test="filter-level"]').setValue('LESSON');
+    await wrapper.find('[data-test="export-outline"]').trigger('click');
+    await flushPromises();
+
+    expect(api.exportOutlineItems).toHaveBeenCalledWith('4001', {
+      keyword: 'Vue',
+      level: 'LESSON',
+      status: '',
+      aiReviewed: undefined,
+    });
+    expect(wrapper.find('[role="status"]').text()).toContain('已导出当前筛选范围的 1 项目录');
+  });
+
+  it('imports outline rows and reports skipped duplicates', async () => {
+    api.importOutlineItems.mockResolvedValue({ created: 1, skipped: 1, skippedNames: ['课题一'], items: [lesson] });
+    const wrapper = mount(CourseVersionView);
+    await flushPromises();
+
+    const file = new File(
+      [JSON.stringify({ rows: [{ level: 'LESSON', name: '课题一', standardHours: 4, owner: '张三' }] })],
+      'topics.json',
+      { type: 'application/json' },
+    );
+    const input = wrapper.find('[data-test="import-file"]').element as HTMLInputElement;
+    Object.defineProperty(input, 'files', { value: [file] });
+    await wrapper.find('[data-test="import-file"]').trigger('change');
+    await flushPromises();
+
+    expect(api.importOutlineItems).toHaveBeenCalledWith('4001', {
+      rows: [{ level: 'LESSON', name: '课题一', standardHours: 4, owner: '张三' }],
+    });
+    expect(wrapper.find('[role="status"]').text()).toContain('新增 1 项，跳过同名 1 项');
   });
 });

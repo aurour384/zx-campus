@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.zxcampus.academic.dto.CoursePublicationView;
 import com.zxcampus.academic.dto.CourseVersionRequest;
 import com.zxcampus.academic.dto.CourseVersionView;
+import com.zxcampus.academic.dto.OutlineImportRequest;
+import com.zxcampus.academic.dto.OutlineImportView;
 import com.zxcampus.academic.dto.OutlineItemRequest;
 import com.zxcampus.academic.dto.OutlineItemView;
 import com.zxcampus.academic.entity.CourseOutlineItemEntity;
@@ -13,7 +15,10 @@ import com.zxcampus.academic.mapper.CourseVersionMapper;
 import com.zxcampus.common.api.ApiException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -157,6 +162,134 @@ public class AcademicCourseService {
                         childrenByParent, ordered, visited);
             }
         }
+    }
+
+    /**
+     * 批量导入课题：同一父级下同名课题跳过，不把原表的负责人、时间和执行进度带进课程。
+     * 行内可通过 parentId 或 parentName 指定上一级，支持引用同批次先前行新建的目录。
+     */
+    @Transactional
+    public OutlineImportView importOutlineItems(String courseVersionId, OutlineImportRequest request) {
+        Long versionId = parseId(courseVersionId, "courseVersionId");
+        CourseVersionEntity version = requireVersion(versionId);
+        if (!"DRAFT".equals(version.getStatus())) {
+            throw conflict("COURSE_VERSION_LOCKED", "已发布的课程版本目录不可改写，请新建版本");
+        }
+        List<CourseOutlineItemEntity> working = new ArrayList<>(itemMapper.selectList(
+                Wrappers.lambdaQuery(CourseOutlineItemEntity.class)
+                        .eq(CourseOutlineItemEntity::getCourseVersionId, versionId)));
+        Set<String> keys = new HashSet<>();
+        for (CourseOutlineItemEntity existing : working) {
+            keys.add(itemKey(existing.getParentId(), existing.getName()));
+        }
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        List<OutlineItemView> created = new ArrayList<>();
+        List<String> skippedNames = new ArrayList<>();
+        for (OutlineImportRequest.OutlineImportRow row : request.rows()) {
+            String level = row.level().trim().toUpperCase(Locale.ROOT);
+            if (!LEVELS.contains(level)) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "level 必须为 STAGE/TOPIC/CHAPTER/LESSON");
+            }
+            String name = row.name().trim();
+            if (name.isEmpty()) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "目录名称不能为空");
+            }
+            if (row.standardHours() < 1) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "标准课时必须为正整数");
+            }
+            Long parentId = resolveImportParent(versionId, level, row.parentId(), row.parentName(), working);
+            String key = itemKey(parentId, name);
+            if (!keys.add(key)) {
+                skippedNames.add(name);
+                continue;
+            }
+            CourseOutlineItemEntity entity = new CourseOutlineItemEntity();
+            entity.setCourseVersionId(versionId);
+            entity.setParentId(parentId);
+            entity.setLevel(level);
+            entity.setName(name);
+            entity.setCoreTechnology(blankToNull(row.coreTechnology()));
+            entity.setStandardHours(row.standardHours());
+            entity.setSortOrder(row.sortOrder() == null ? 0 : row.sortOrder());
+            entity.setStatus("ACTIVE");
+            entity.setAiReviewed(!Boolean.FALSE.equals(row.aiReviewed()));
+            entity.setCreatedAt(now);
+            entity.setUpdatedAt(now);
+            try {
+                itemMapper.insert(entity);
+            } catch (DataIntegrityViolationException ex) {
+                keys.remove(key);
+                skippedNames.add(name);
+                continue;
+            }
+            working.add(entity);
+            created.add(toItemView(entity));
+        }
+        return new OutlineImportView(created.size(), skippedNames.size(), skippedNames, created);
+    }
+
+    /** 导出仅包含当前筛选范围，字段限于课程目录本身，不含原表负责人/时间/进度。 */
+    public List<OutlineItemView> exportOutlineItems(String courseVersionId, String keyword, String level,
+            String status, Boolean aiReviewed) {
+        String kw = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        String lvl = level == null || level.isBlank() ? null : level.trim().toUpperCase(Locale.ROOT);
+        String st = status == null || status.isBlank() ? null : status.trim().toUpperCase(Locale.ROOT);
+        return listOutlineItems(courseVersionId).stream().filter(item -> {
+            if (lvl != null && !lvl.equals(item.level())) {
+                return false;
+            }
+            if (st != null && !st.equals(item.status())) {
+                return false;
+            }
+            if (aiReviewed != null && aiReviewed != item.aiReviewed()) {
+                return false;
+            }
+            if (kw.isEmpty()) {
+                return true;
+            }
+            return (item.name() != null && item.name().toLowerCase(Locale.ROOT).contains(kw))
+                    || (item.coreTechnology() != null && item.coreTechnology().toLowerCase(Locale.ROOT).contains(kw));
+        }).toList();
+    }
+
+    private Long resolveImportParent(Long versionId, String level, String parentIdRaw, String parentNameRaw,
+            List<CourseOutlineItemEntity> working) {
+        boolean hasId = parentIdRaw != null && !parentIdRaw.isBlank();
+        boolean hasName = parentNameRaw != null && !parentNameRaw.isBlank();
+        if (level.equals("STAGE")) {
+            if (hasId || hasName) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "阶段不能指定上一级目录");
+            }
+            return null;
+        }
+        String expectedParentLevel = LEVELS.get(LEVELS.indexOf(level) - 1);
+        if (hasId) {
+            Long parentId = parseId(parentIdRaw, "parentId");
+            CourseOutlineItemEntity parent = requireItem(parentId);
+            if (!versionId.equals(parent.getCourseVersionId())
+                    || !expectedParentLevel.equals(parent.getLevel())) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "上一级目录层级或课程版本不匹配");
+            }
+            return parentId;
+        }
+        if (hasName) {
+            String name = parentNameRaw.trim();
+            List<CourseOutlineItemEntity> matches = working.stream()
+                    .filter(item -> expectedParentLevel.equals(item.getLevel())
+                            && "ACTIVE".equals(item.getStatus())
+                            && name.equals(item.getName()))
+                    .toList();
+            if (matches.size() != 1) {
+                throw ApiException.badRequest("VALIDATION_ERROR",
+                        "上一级" + expectedParentLevel + "不存在或不唯一：" + name);
+            }
+            return matches.get(0).getId();
+        }
+        throw ApiException.badRequest("VALIDATION_ERROR", level + " 必须指定上一级目录");
+    }
+
+    private static String itemKey(Long parentId, String name) {
+        return (parentId == null ? "ROOT" : parentId) + "::" + name;
     }
 
     /** 整稿发布：排除停用及未经人工核对的 AI 课题，发布后按版本汇总课时并锁定目录。 */
