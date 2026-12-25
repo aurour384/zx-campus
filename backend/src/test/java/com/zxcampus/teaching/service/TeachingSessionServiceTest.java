@@ -197,7 +197,7 @@ class TeachingSessionServiceTest {
     void otherClassTeacherCannotConfirmProgress() {
         when(academicLookup.findStudentClassId(3001L)).thenReturn(1001L);
         org.mockito.Mockito.doThrow(TeachingAccess.forbidden("NOT_CLASS_TEACHER", "无权操作其他班级"))
-                .when(access).requireClassTeacher(anyLong(), anyLong());
+                .when(access).requireClassTeacher(any(PlatformUserPrincipal.class), anyLong());
 
         assertThatThrownBy(() -> service.confirmProgress(teacher, "3001",
                 new ProgressConfirmRequest(null, null, null, true, null)))

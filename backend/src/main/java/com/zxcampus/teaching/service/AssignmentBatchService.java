@@ -78,7 +78,7 @@ public class AssignmentBatchService {
         if (!classExists(classId)) {
             throw ApiException.notFound("CLASS_NOT_FOUND", "未找到该班级");
         }
-        access.requireClassTeacher(classId, teacherId);
+        access.requireClassTeacher(principal, classId);
 
         String scopeType = request.scopeType().trim().toUpperCase();
         if (!SCOPE_TYPES.contains(scopeType)) {
@@ -164,7 +164,7 @@ public class AssignmentBatchService {
         Long teacherId = access.requireTeacher(principal);
         Long batchId = TeachingIds.parse(batchIdText, "batchId");
         AssignmentBatchEntity batch = requireBatch(batchId);
-        access.requireClassTeacher(batch.getClassId(), teacherId);
+        access.requireClassTeacher(principal, batch.getClassId());
         if (!"DRAFT".equals(batch.getStatus())) {
             throw conflict("BATCH_STATUS_CONFLICT", "只有草稿批次可以发布");
         }
@@ -205,7 +205,7 @@ public class AssignmentBatchService {
         Long teacherId = access.requireTeacher(principal);
         Long batchId = TeachingIds.parse(batchIdText, "batchId");
         AssignmentBatchEntity batch = requireBatch(batchId);
-        access.requireClassTeacher(batch.getClassId(), teacherId);
+        access.requireClassTeacher(principal, batch.getClassId());
         if ("CLOSED".equals(batch.getStatus()) || "CANCELLED".equals(batch.getStatus())) {
             throw conflict("BATCH_STATUS_CONFLICT", "已结课或已取消的批次不能再修改");
         }
@@ -262,8 +262,8 @@ public class AssignmentBatchService {
     }
 
     public List<BatchSummaryView> list(PlatformUserPrincipal principal, String classIdText, String statusText) {
-        Long teacherId = access.requireTeacher(principal);
-        List<Long> classIds = academicLookup.findClassIdsByHeadTeacher(teacherId);
+        access.requireTeacher(principal);
+        List<Long> classIds = access.accessibleClassIds(principal);
         if (classIds.isEmpty()) {
             return List.of();
         }
@@ -296,7 +296,7 @@ public class AssignmentBatchService {
     public BatchView detail(PlatformUserPrincipal principal, String batchIdText) {
         Long teacherId = access.requireTeacher(principal);
         AssignmentBatchEntity batch = requireBatch(TeachingIds.parse(batchIdText, "batchId"));
-        access.requireClassTeacher(batch.getClassId(), teacherId);
+        access.requireClassTeacher(principal, batch.getClassId());
         return toView(batch);
     }
 

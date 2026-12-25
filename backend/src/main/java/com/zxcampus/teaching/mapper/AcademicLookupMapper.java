@@ -27,14 +27,8 @@ public interface AcademicLookupMapper {
     @Select("SELECT COUNT(*) FROM academic_class WHERE id = #{classId} AND status = 'ACTIVE'")
     Long countClass(@Param("classId") Long classId);
 
-    @Select("SELECT head_teacher_id FROM academic_class WHERE id = #{classId}")
-    Long findClassHeadTeacherId(@Param("classId") Long classId);
-
     @Select("SELECT course_version_id FROM academic_class WHERE id = #{classId}")
     Long findClassCourseVersionId(@Param("classId") Long classId);
-
-    @Select("SELECT id FROM academic_class WHERE head_teacher_id = #{teacherId} AND status = 'ACTIVE'")
-    List<Long> findClassIdsByHeadTeacher(@Param("teacherId") Long teacherId);
 
     @Select("SELECT id FROM academic_student WHERE class_id = #{classId} AND status = 'ACTIVE' ORDER BY student_no")
     List<Long> findStudentIdsByClass(@Param("classId") Long classId);

@@ -175,7 +175,7 @@ public class AssignmentSubmissionService {
         Long teacherId = access.requireTeacher(principal);
         Long batchId = TeachingIds.parse(batchIdText, "batchId");
         AssignmentBatchEntity batch = requireBatch(batchId);
-        access.requireClassTeacher(batch.getClassId(), teacherId);
+        access.requireClassTeacher(principal, batch.getClassId());
 
         String status = TeachingIds.blankToNull(statusText);
         if (status != null && !Set.of("SUBMITTED", "RETURNED", "PASSED").contains(status.toUpperCase())) {
@@ -212,7 +212,7 @@ public class AssignmentSubmissionService {
             }
         } else {
             Long teacherId = access.requireTeacher(principal);
-            access.requireClassTeacher(batch.getClassId(), teacherId);
+            access.requireClassTeacher(principal, batch.getClassId());
         }
 
         Map<Long, BatchItemEntity> itemById = new HashMap<>();
