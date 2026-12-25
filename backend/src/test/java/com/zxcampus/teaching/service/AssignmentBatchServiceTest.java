@@ -26,7 +26,10 @@ import com.zxcampus.teaching.mapper.SubmissionMapper;
 import com.zxcampus.teaching.support.ChangeLogWriter;
 import com.zxcampus.teaching.support.TeachingAccess;
 import com.zxcampus.teaching.support.TeachingEntityMetadata;
+import com.zxcampus.teaching.support.TeachingTime;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -214,11 +217,12 @@ class AssignmentBatchServiceTest {
 
     @Test
     void createBuildsDraftWithItemsAndReceivers() {
+        String prefix = "AB-" + LocalDate.now(TeachingTime.DISPLAY_ZONE).format(DateTimeFormatter.BASIC_ISO_DATE) + "-";
         when(academicLookup.countClass(1001L)).thenReturn(1L);
         when(academicLookup.findClassCourseVersionId(1001L)).thenReturn(4001L);
         when(academicLookup.findStudentName(anyLong())).thenReturn("学生");
         when(academicLookup.findStudentClassId(anyLong())).thenReturn(1001L);
-        when(batchMapper.findMaxBatchNo(any())).thenReturn("AB-20261224-004");
+        when(batchMapper.findMaxBatchNo(any())).thenReturn(prefix + "004");
         when(batchMapper.insert(any(AssignmentBatchEntity.class))).thenAnswer(invocation -> {
             AssignmentBatchEntity entity = invocation.getArgument(0);
             entity.setId(101L);
@@ -237,7 +241,7 @@ class AssignmentBatchServiceTest {
         BatchView view = service.create(teacher, createRequest(List.of("3001")));
 
         assertThat(view.status()).isEqualTo("DRAFT");
-        assertThat(view.batchNo()).isEqualTo("AB-20261224-005");
+        assertThat(view.batchNo()).isEqualTo(prefix + "005");
         assertThat(view.receiverCount()).isZero();
         assertThat(view.items()).hasSize(1);
         verify(receiverMapper).insert(any(BatchReceiverEntity.class));
