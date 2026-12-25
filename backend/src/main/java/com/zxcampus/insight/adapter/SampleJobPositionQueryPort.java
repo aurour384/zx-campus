@@ -4,13 +4,15 @@ import com.zxcampus.insight.port.JobPosition;
 import com.zxcampus.insight.port.JobPositionQueryPort;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
  * 平台岗位样例适配器（模拟，不是乙模块的真实岗位数据）。
- * 乙维护岗位（A13）后替换为真实适配器。
+ * 仅在 zx.teaching.job.source=sample 时注册，避免与乙的真实适配器同时存在。
  */
 @Component
+@ConditionalOnProperty(prefix = "zx.teaching.job", name = "source", havingValue = "sample")
 public class SampleJobPositionQueryPort implements JobPositionQueryPort {
 
     private final Map<String, JobPosition> positions = Map.of(

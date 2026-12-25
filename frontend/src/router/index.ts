@@ -58,6 +58,18 @@ const router = createRouter({
           meta: { title: '我的课程与作业' },
         },
         {
+          path: 'teaching/questions',
+          name: 'teaching-questions',
+          component: () => import('@/modules/teaching/views/ClassQuestionsView.vue'),
+          meta: { title: '课堂疑问' },
+        },
+        {
+          path: 'teaching/job-assistance',
+          name: 'teaching-job-assistance',
+          component: () => import('@/modules/teaching/views/JobAssistanceView.vue'),
+          meta: { title: '求职材料与岗位' },
+        },
+        {
           path: 'platform/accounts',
           name: 'platform-accounts',
           component: () => import('@/modules/platform/views/AccountRoleView.vue'),

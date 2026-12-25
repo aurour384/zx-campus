@@ -190,3 +190,67 @@ export interface SubmissionReviewRequest {
   comment: string;
   requiredFix?: string;
 }
+
+/** 乙06：课堂疑问与跟进。 */
+export interface QuestionFollowupView {
+  followupId: string;
+  teacherId: string;
+  teacherName: string | null;
+  content: string;
+  createdAt: string | null;
+}
+
+export interface ClassQuestionView {
+  questionId: string;
+  classId: string;
+  className: string | null;
+  courseVersionId: string | null;
+  sessionId: string | null;
+  knowledgePoint: string | null;
+  studentId: string;
+  studentName: string | null;
+  content: string;
+  status: string;
+  createdAt: string | null;
+  followups: QuestionFollowupView[];
+}
+
+/** 乙07：平台招聘岗位、本人求职材料与匹配结果。 */
+export interface JobPositionView {
+  positionId: string;
+  title: string;
+  source: string;
+  duties: string;
+  skillRequirements: string;
+  status: string;
+  updatedAt: string | null;
+}
+
+export interface JobMaterialCandidateView {
+  materialType: string;
+  refId: string;
+  label: string;
+  detail: string | null;
+}
+
+export interface JobMaterialView {
+  materialId: string;
+  materialType: string;
+  refId: string;
+  label: string;
+  createdAt: string | null;
+}
+
+export interface JobMatchView {
+  id: number;
+  positionId: string | null;
+  positionTitle: string | null;
+  positionSource: string | null;
+  jobRequirement: string | null;
+  materials: string[];
+  resultText: string;
+  evidenceBasis: string;
+  evidenceGaps: string;
+  simulated: boolean;
+  createdAt: string | null;
+}
