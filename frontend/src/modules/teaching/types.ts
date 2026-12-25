@@ -254,3 +254,56 @@ export interface JobMatchView {
   simulated: boolean;
   createdAt: string | null;
 }
+
+/** 甲06：备课资料（一类型一版本）。 */
+export interface LessonPrepMaterialView {
+  id: string;
+  materialType: string;
+  typeLabel: string;
+  fileName: string;
+  fileId: string | null;
+  versionNo: number;
+  uploadedAt: string;
+}
+
+/** 甲06：随送审产生的建议；late=1 表示确认后才收到的迟到建议，不改写确认版。 */
+export interface LessonPrepReviewView {
+  id: string;
+  reviewType: string;
+  content: string;
+  late: boolean;
+  materialId: string | null;
+  createdAt: string;
+}
+
+/** 甲06：备课包详情，送审版/最新版/确认版分别返回。 */
+export interface LessonPrepView {
+  id: string;
+  prepNo: string;
+  classId: string;
+  teacherId: string | null;
+  title: string;
+  status: string;
+  requiredTypes: string[];
+  materials: LessonPrepMaterialView[];
+  latestSnapshot: Record<string, LessonPrepMaterialView>;
+  submittedSnapshot: Record<string, string>;
+  confirmedSnapshot: Record<string, string>;
+  reviews: LessonPrepReviewView[];
+  submittedAt: string | null;
+  confirmedAt: string | null;
+  /** 备课包最近更新时间，用于判断送审后是否又补交了新材料（可重送）。 */
+  updatedAt: string | null;
+}
+
+export interface LessonPrepCreateRequest {
+  classId: string;
+  title: string;
+  requiredTypes: string[];
+}
+
+export interface LessonMaterialRequest {
+  materialType: string;
+  fileName: string;
+  fileId?: string;
+}
