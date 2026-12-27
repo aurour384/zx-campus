@@ -1,5 +1,7 @@
 import { http } from '@/api/http';
 import type {
+  CourseDraftReviewView,
+  CourseDraftView,
   CoursePublicationView,
   CourseVersionRequest,
   CourseVersionCompareView,
@@ -93,6 +95,26 @@ export async function compareCourseVersions(
   const { data } = await http.get<CourseVersionCompareView>(
     `/academic/course-versions/${encodeURIComponent(courseVersionId)}/compare`,
     { params: { with: withVersionId } },
+  );
+  return data;
+}
+
+/** 甲07 课程草案：AI 生成目录草案，reviewed=false 不入正式稿。 */
+export async function generateCourseDraft(courseVersionId: string): Promise<CourseDraftView> {
+  const { data } = await http.post<CourseDraftView>('/academic/course-versions/drafts', {
+    courseVersionId,
+  });
+  return data;
+}
+
+/** 甲07 人工核对后入稿：reviewed=true 才允许整稿发布。 */
+export async function reviewCourseDraft(
+  courseVersionId: string,
+  reviewed: boolean,
+): Promise<CourseDraftReviewView> {
+  const { data } = await http.put<CourseDraftReviewView>(
+    `/academic/course-versions/${encodeURIComponent(courseVersionId)}/draft-review`,
+    { reviewed },
   );
   return data;
 }
