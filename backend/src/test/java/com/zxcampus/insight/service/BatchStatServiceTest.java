@@ -225,7 +225,7 @@ class BatchStatServiceTest {
         return new BatchRecordQueryPort() {
             @Override
             public List<BatchSummary> listBatches() {
-                return List.of(new BatchSummary(batch.batchId(), batch.batchName(), batch.className(),
+                return List.of(new BatchSummary(batch.batchId(), batch.batchName(), null, batch.className(),
                         batch.courseName(), batch.deadline(), batch.receivers().size(), false));
             }
 
