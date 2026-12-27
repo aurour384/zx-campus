@@ -48,8 +48,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>访问边界：仅管理员或当前活动角色为教师可读（学生等其他角色 403 ROLE_NOT_ALLOWED）。
  * 管理员看全量；教师按平台班级范围（班主任/甲04 已生效分工）过滤改进任务、筛选项与批次。
- * 批次列表来自 {@link BatchRecordQueryPort}：真实批次适配器（乙侧接口）仅对教师开放，
- * 管理员在乙/丁开放全量批次前降级为班级/课程筛选（批次筛选项为空，按批次筛选返回 0 条）。
+ * 批次列表来自 {@link BatchRecordQueryPort}：教师按班级范围；管理员全量只读（乙 #68 起真实批次适配器对管理员开放）。
+ * 若适配器对管理员仍返回 401/403（旧版乙接口或未开放环境），降级为班级/课程筛选（批次筛选项为空，按批次筛选返回 0 条），
+ * 不阻断 A16 页面。
  */
 @Service
 public class ImprovementTodoService {
@@ -139,8 +140,8 @@ public class ImprovementTodoService {
     }
 
     /**
-     * 读取批次列表。真实批次适配器按乙侧接口仅对教师开放（ADMIN 403 ROLE_NOT_ALLOWED）；
-     * 管理员在乙/丁开放全量批次接口前降级为空列表（仍可按班级/课程筛选改进），不阻断 A16 页面；
+     * 读取批次列表。乙 #68 起真实批次适配器对管理员只读开放全量批次，正常直接返回全部批次；
+     * 若适配器对管理员仍返回 401/403（旧版乙接口或未开放环境），降级为空列表（仍可按班级/课程筛选改进），不阻断 A16 页面；
      * 教师调用失败（如未绑定教师档案）继续抛出。
      */
     private List<BatchSummary> loadBatchesForTodo(PlatformUserPrincipal principal, boolean admin) {
