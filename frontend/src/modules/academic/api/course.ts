@@ -107,14 +107,14 @@ export async function generateCourseDraft(courseVersionId: string): Promise<Cour
   return data;
 }
 
-/** 甲07 人工核对后入稿：reviewed=true 才允许整稿发布。 */
+/** 甲07 人工核对后入稿：POST 条目 id 列表，全部核对（unreviewedCount=0）才允许整稿发布。 */
 export async function reviewCourseDraft(
   courseVersionId: string,
-  reviewed: boolean,
+  itemIds: string[],
 ): Promise<CourseDraftReviewView> {
-  const { data } = await http.put<CourseDraftReviewView>(
+  const { data } = await http.post<CourseDraftReviewView>(
     `/academic/course-versions/${encodeURIComponent(courseVersionId)}/draft-review`,
-    { reviewed },
+    { itemIds },
   );
   return data;
 }
