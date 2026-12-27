@@ -4,17 +4,20 @@ interface ApiErrorBody {
   code?: string;
   message?: string;
   traceId?: string;
+  missingItemCodes?: string[];
 }
 
 export class ApiRequestError extends Error {
   readonly code: string;
   readonly traceId: string | undefined;
+  readonly missingItemCodes: string[];
 
-  constructor(message: string, code = 'REQUEST_FAILED', traceId?: string) {
+  constructor(message: string, code = 'REQUEST_FAILED', traceId?: string, missingItemCodes: string[] = []) {
     super(message);
     this.name = 'ApiRequestError';
     this.code = code;
     this.traceId = traceId;
+    this.missingItemCodes = missingItemCodes;
   }
 }
 
@@ -65,7 +68,12 @@ http.interceptors.response.use(
         window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
       }
       return Promise.reject(
-        new ApiRequestError(body?.message ?? '请求失败，请稍后重试', body?.code ?? 'REQUEST_FAILED', body?.traceId),
+        new ApiRequestError(
+          body?.message ?? '请求失败，请稍后重试',
+          body?.code ?? 'REQUEST_FAILED',
+          body?.traceId,
+          body?.missingItemCodes,
+        ),
       );
     }
     return Promise.reject(error instanceof Error ? error : new Error('请求失败，请稍后重试'));

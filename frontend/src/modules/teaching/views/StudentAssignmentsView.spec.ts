@@ -1,6 +1,7 @@
 import ElementPlus from 'element-plus';
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiRequestError } from '@/api/http';
 import * as teachingApi from '../api/teaching';
 import StudentAssignmentsView from './StudentAssignmentsView.vue';
 
@@ -130,6 +131,23 @@ describe('StudentAssignmentsView 退回与补交', () => {
 
     expect(api.submitAssignment).toHaveBeenCalledWith('100', expect.objectContaining({ items: [] }));
     expect(wrapper.text()).toContain('提交成功：第 2 版');
+  });
+
+  it('缺项时按交付项名称提示，并保留已填写的提交说明', async () => {
+    api.submitAssignment.mockRejectedValueOnce(
+      new ApiRequestError('缺少必交项：REQ_DOC', 'MISSING_REQUIRED_ITEMS', undefined, ['REQ_DOC']),
+    );
+    const wrapper = mount(StudentAssignmentsView, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    const summary = wrapper.findAll('textarea')[0];
+    await summary.setValue('已填写的提交说明');
+    await wrapper.find('[data-test="submit-assignment"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('缺少必交项：需求文档');
+    expect(wrapper.text()).toContain('已填内容已保留');
+    expect((wrapper.findAll('textarea')[0].element as HTMLTextAreaElement).value).toBe('已填写的提交说明');
   });
 
   it('已通过时提示无需再提交，仍展示历史意见', async () => {
