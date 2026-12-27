@@ -64,6 +64,9 @@ class TeachingFlowIntegrationTest {
         jdbcTemplate.update("DELETE FROM teaching_course_student_progress");
         jdbcTemplate.update("DELETE FROM teaching_session_record");
         jdbcTemplate.update("DELETE FROM teaching_change_log");
+        jdbcTemplate.update("DELETE FROM platform_file_object WHERE id IN (8101, 8102, 8103)");
+        jdbcTemplate.update("DELETE FROM academic_training_plan WHERE class_id IN (1001, 1002)");
+        jdbcTemplate.update("DELETE FROM academic_course_version WHERE id IN (4101, 4102)");
         jdbcTemplate.update("DELETE FROM academic_student WHERE id IN (3001, 3002, 3003)");
         jdbcTemplate.update("DELETE FROM academic_class WHERE id IN (1001, 1002)");
         jdbcTemplate.update("DELETE FROM academic_teacher WHERE id IN (2001, 2002)");
@@ -756,6 +759,148 @@ class TeachingFlowIntegrationTest {
                 .andExpect(jsonPath("$.code").value("ROLE_NOT_ALLOWED"));
     }
 
+    /** D5：作业 FILE 交付项只接受本人上传、用途 SUBMISSION 且绑定本批班级的文件。 */
+    @Test
+    void submissionFileMustBelongToStudentAndBatchClass() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String batchId = createFileBatch(teacher);
+        publish(teacher, batchId);
+        jdbcTemplate.update("""
+                INSERT INTO platform_file_object
+                    (id, file_name, content_type, size_bytes, purpose, version_no, storage_key,
+                     class_id, uploaded_by, uploaded_at, status)
+                VALUES (8101, 'other.pdf', 'application/pdf', 10, 'SUBMISSION', 1, 'd5-other',
+                        1001, 3002, NOW(3), 'AVAILABLE'),
+                       (8102, 'cross.pdf', 'application/pdf', 10, 'SUBMISSION', 1, 'd5-cross',
+                        1002, 3001, NOW(3), 'AVAILABLE'),
+                       (8103, 'own.pdf', 'application/pdf', 10, 'SUBMISSION', 1, 'd5-own',
+                        1001, 3001, NOW(3), 'AVAILABLE')
+                """);
+
+        MockHttpSession student = login("student");
+        MvcResult mine = mockMvc.perform(get("/api/v1/teaching/assignments/mine").session(student))
+                .andExpect(status().isOk())
+                .andReturn();
+        String fileItemId = JsonPath.read(
+                mine.getResponse().getContentAsString(StandardCharsets.UTF_8), "$[0].items[0].batchItemId");
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(fileSubmissionBody(fileItemId, "8101")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FILE_NOT_OWNED"));
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(fileSubmissionBody(fileItemId, "8102")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FILE_CLASS_MISMATCH"));
+
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(fileSubmissionBody(fileItemId, "8103")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.versionNo").value(1));
+
+        // 下载授权：本班教师可读元信息，同班其他学生不能读他人的 SUBMISSION 文件。
+        mockMvc.perform(get("/api/v1/platform/files/8103").session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fileId").value("8103"));
+        mockMvc.perform(get("/api/v1/platform/files/8103").session(login("student2")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FILE_ACCESS_DENIED"));
+    }
+
+    /** D5：排课/培养计划版本优先，作业、课堂记录与进度确认在缺省时读到同一版本。 */
+    @Test
+    void defaultCourseVersionPrefersActiveTrainingPlanOverClassBinding() throws Exception {
+        jdbcTemplate.update("""
+                INSERT INTO academic_course_version
+                    (id, version_code, name, status, published_at, created_at, updated_at)
+                VALUES (4101, 'D5-V4101', '班级绑定版本', 'PUBLISHED', NOW(3), NOW(3), NOW(3)),
+                       (4102, 'D5-V4102', '培养计划版本', 'PUBLISHED', NOW(3), NOW(3), NOW(3))
+                """);
+        jdbcTemplate.update("""
+                INSERT INTO academic_training_plan
+                    (id, class_id, course_version_id, name, status, created_at, updated_at)
+                VALUES (7101, 1001, 4102, '软件1班培养计划', 'ACTIVE', NOW(3), NOW(3))
+                """);
+        MockHttpSession teacher = login("teacher");
+        String batchId = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", futureDueAt());
+
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches/" + batchId).session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.courseVersionId").value("4102"));
+
+        mockMvc.perform(post("/api/v1/teaching/sessions/5002/records")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classId":"1001","actualStartAt":"2026-12-27T09:00:00+08:00",
+                                 "actualEndAt":"2026-12-27T11:00:00+08:00","actualContent":"培养计划版本口径"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.courseVersionId").value("4102"));
+
+        mockMvc.perform(post("/api/v1/teaching/progress/students/3001/learned")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classId":"1001","learned":true}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.courseVersionId").value("4102"));
+
+        Integer batchVersion = jdbcTemplate.queryForObject(
+                "SELECT course_version_id FROM assignment_batch WHERE id = ?", Integer.class, Long.parseLong(batchId));
+        assertThat(batchVersion).isEqualTo(4102);
+    }
+
+    /** 乙05：成长履历并列展示已提交作品与老师确认的进度，草稿不入履历，越权查看被拒。 */
+    @Test
+    void growthResumeListsSubmittedWorksAndConfirmedProgress() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String batchId = createBatch(teacher, List.of("3001"), "SINGLE_STUDENT", futureDueAt());
+        publish(teacher, batchId);
+        MockHttpSession student = login("student");
+        String submissionId = submitAssignment(student, batchId, mineItemIds(student), "需求文档正文");
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + submissionId + "/reviews")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"PASSED","comment":"作品完整"}
+                                """))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/v1/teaching/progress/students/3001/learned")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classId":"1001","learned":true}
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/teaching/growth-records/me").session(student))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value("3001"))
+                .andExpect(jsonPath("$.studentName").value("陈思宁"))
+                .andExpect(jsonPath("$.progress[0].learned").value(true))
+                .andExpect(jsonPath("$.works.length()").value(1))
+                .andExpect(jsonPath("$.works[0].batchId").value(batchId))
+                .andExpect(jsonPath("$.works[0].batchNo").isNotEmpty())
+                .andExpect(jsonPath("$.works[0].teacherName").value("张豪"))
+                .andExpect(jsonPath("$.works[0].versionNo").value(1))
+                .andExpect(jsonPath("$.works[0].status").value("PASSED"))
+                .andExpect(jsonPath("$.works[0].items.length()").value(2))
+                .andExpect(jsonPath("$.works[0].reviews[0].decision").value("PASSED"))
+                .andExpect(jsonPath("$.works[0].reviews[0].reviewerName").value("张豪"));
+
+        mockMvc.perform(get("/api/v1/teaching/growth-records").session(login("admin")).param("studentId", "3001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.works.length()").value(1));
+        mockMvc.perform(get("/api/v1/teaching/growth-records").session(login("student2")).param("studentId", "3001"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_STUDENT_SELF"));
+        mockMvc.perform(get("/api/v1/teaching/growth-records").session(login("teacher2")).param("studentId", "3001"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_CLASS_TEACHER"));
+    }
+
     private String futureDueAt() {
         return java.time.OffsetDateTime.now(java.time.ZoneId.of("Asia/Shanghai"))
                 .plusDays(10).withNano(0).toString();
@@ -897,6 +1042,27 @@ class TeachingFlowIntegrationTest {
                           {"itemCode":"BRANCH","itemName":"个人分支地址","itemType":"BRANCH_URL","required":true,"sortNo":1}],
                  "receiverStudentIds":[%s]}
                 """.formatted(scope, dueAt, ids);
+    }
+
+    private String createFileBatch(MockHttpSession session) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/teaching/assignment-batches")
+                        .session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classId":"1001","title":"文件交付","taskDescription":"上传本人交付文件",
+                                 "scopeType":"SINGLE_STUDENT","dueAt":"%s",
+                                 "items":[{"itemCode":"FILE_DOC","itemName":"交付文件","itemType":"FILE",
+                                           "required":true,"sortNo":0}],
+                                 "receiverStudentIds":["3001"]}
+                                """.formatted(futureDueAt())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.batchId");
+    }
+
+    private String fileSubmissionBody(String fileItemId, String fileId) {
+        return """
+                {"summary":"文件提交","items":[{"batchItemId":"%s","fileId":"%s"}]}
+                """.formatted(fileItemId, fileId);
     }
 
     private void publish(MockHttpSession session, String batchId) throws Exception {

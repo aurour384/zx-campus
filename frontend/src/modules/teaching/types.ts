@@ -271,6 +271,65 @@ export interface LearningAssistRecordView {
   createdAt: string | null;
 }
 
+/** 乙05：成长履历（老师确认的进度与已提交作品并列）。 */
+export interface GrowthProgressView {
+  courseVersionId: string | null;
+  courseVersionName: string | null;
+  learned: boolean;
+  learnedAt: string | null;
+  confirmedBy: string | null;
+  confirmedByName: string | null;
+  updatedAt: string | null;
+}
+
+export interface GrowthWorkView {
+  submissionId: string;
+  batchId: string;
+  batchNo: string | null;
+  batchTitle: string | null;
+  classId: string;
+  courseVersionId: string | null;
+  sessionId: string | null;
+  teacherId: string | null;
+  teacherName: string | null;
+  versionNo: number;
+  status: string;
+  submittedAt: string | null;
+  summary: string | null;
+  repoUrl: string | null;
+  branchUrl: string | null;
+  snapshotSaved: boolean;
+  snapshotNote: string | null;
+  items: Array<{
+    itemCode: string | null;
+    itemName: string | null;
+    itemType: string;
+    textContent: string | null;
+    fileId: string | null;
+    externalUrl: string | null;
+    missing: boolean;
+  }>;
+  reviews: Array<{
+    reviewId: string;
+    decision: string;
+    comment: string;
+    requiredFix: string | null;
+    roundNo: number;
+    reviewedAt: string | null;
+    reviewerId: string;
+    reviewerName: string | null;
+    superseded: boolean;
+  }>;
+}
+
+export interface GrowthResumeView {
+  studentId: string;
+  studentName: string | null;
+  classId: string;
+  progress: GrowthProgressView[];
+  works: GrowthWorkView[];
+}
+
 /** 甲06：备课资料（一类型一版本）。 */
 export interface LessonPrepMaterialView {
   id: string;

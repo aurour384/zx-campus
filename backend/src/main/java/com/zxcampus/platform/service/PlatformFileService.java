@@ -241,6 +241,25 @@ public class PlatformFileService {
         return entity;
     }
 
+    /**
+     * 乙03：作业 FILE 交付项只接受本人上传、用途为 SUBMISSION 且绑定本批班级的文件。
+     * 绑定班级是教师按班级范围下载审核的前提；仅记录他人或外班文件编号会被拒绝。
+     */
+    public PlatformFileEntity requireOwnedSubmissionFile(
+            PlatformUserPrincipal principal, String fileIdText, Long classId) {
+        PlatformFileEntity entity = requireFile(fileIdText);
+        if (!principal.getAccountId().equals(entity.getUploadedBy())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FILE_NOT_OWNED", "只能提交本人上传的文件");
+        }
+        if (!"SUBMISSION".equals(entity.getPurpose())) {
+            throw ApiException.badRequest("FILE_PURPOSE_INVALID", "交付项只接受学习提交类文件");
+        }
+        if (entity.getClassId() == null || !entity.getClassId().equals(classId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FILE_CLASS_MISMATCH", "文件归属班级与提交批次不一致");
+        }
+        return entity;
+    }
+
     public boolean canRead(PlatformUserPrincipal principal, PlatformFileEntity entity) {
         if (principal == null) {
             return false;

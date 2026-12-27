@@ -3,6 +3,7 @@ package com.zxcampus.teaching.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -11,7 +12,9 @@ import static org.mockito.Mockito.when;
 
 import com.zxcampus.common.api.ApiException;
 import com.zxcampus.common.api.MissingItemsException;
+import com.zxcampus.platform.entity.PlatformFileEntity;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
+import com.zxcampus.platform.service.PlatformFileService;
 import com.zxcampus.teaching.dto.PendingSubmissionView;
 import com.zxcampus.teaching.dto.SubmissionReceiptView;
 import com.zxcampus.teaching.dto.SubmissionRequest;
@@ -73,6 +76,9 @@ class AssignmentSubmissionServiceTest {
     @Mock
     private TeachingAccess access;
 
+    @Mock
+    private PlatformFileService fileService;
+
     private AssignmentSubmissionService service;
 
     private final PlatformUserPrincipal student = new PlatformUserPrincipal(
@@ -85,7 +91,7 @@ class AssignmentSubmissionServiceTest {
         TeachingEntityMetadata.init(SubmissionEntity.class, SubmissionItemEntity.class,
                 BatchItemEntity.class, BatchReceiverEntity.class, SubmissionReviewEntity.class);
         service = new AssignmentSubmissionService(submissionMapper, submissionItemMapper, reviewMapper,
-                batchItemMapper, receiverMapper, batchMapper, academicLookup, access);
+                batchItemMapper, receiverMapper, batchMapper, academicLookup, access, fileService);
         when(access.requireStudent(any())).thenReturn(new TeachingAccess.StudentIdentity(3001L, 1001L));
         when(access.requireTeacher(any())).thenReturn(2001L);
         when(batchMapper.selectById(100L)).thenReturn(publishedBatch());
@@ -368,6 +374,47 @@ class AssignmentSubmissionServiceTest {
         assertThat(view.versions().get(1).previousSubmissionId()).isEqualTo("9001");
     }
 
+    @Test
+    void fileItemBelongingToAnotherStudentIsRejectedBeforeInsert() {
+        when(batchItemMapper.selectList(any())).thenReturn(fileBatchItem());
+        doThrow(new ApiException(HttpStatus.FORBIDDEN, "FILE_NOT_OWNED", "只能提交本人上传的文件"))
+                .when(fileService).requireOwnedSubmissionFile(any(), eq("8101"), eq(1001L));
+        SubmissionRequest request = new SubmissionRequest(
+                null, null, null, List.of(new SubmissionRequest.Item("12", null, "8101", null)));
+
+        assertThatThrownBy(() -> service.submit(student, "100", request))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(ex.getCode()).isEqualTo("FILE_NOT_OWNED");
+                });
+        verify(submissionMapper, never()).insert(any(SubmissionEntity.class));
+        verify(submissionItemMapper, never()).insert(any(SubmissionItemEntity.class));
+    }
+
+    @Test
+    void ownClassSubmissionFileIsAccepted() {
+        when(batchItemMapper.selectList(any())).thenReturn(fileBatchItem());
+        PlatformFileEntity file = new PlatformFileEntity();
+        file.setId(8101L);
+        file.setUploadedBy(3001L);
+        file.setPurpose("SUBMISSION");
+        file.setClassId(1001L);
+        when(fileService.requireOwnedSubmissionFile(any(), eq("8101"), eq(1001L))).thenReturn(file);
+        when(submissionMapper.insert(any(SubmissionEntity.class))).thenAnswer(invocation -> {
+            SubmissionEntity entity = invocation.getArgument(0);
+            entity.setId(9001L);
+            return 1;
+        });
+        SubmissionRequest request = new SubmissionRequest(
+                null, null, null, List.of(new SubmissionRequest.Item("12", null, "8101", null)));
+
+        SubmissionReceiptView receipt = service.submit(student, "100", request);
+
+        assertThat(receipt.versionNo()).isEqualTo(1);
+        verify(fileService).requireOwnedSubmissionFile(student, "8101", 1001L);
+        verify(submissionItemMapper).insert(any(SubmissionItemEntity.class));
+    }
+
     private static SubmissionRequest validRequest() {
         return new SubmissionRequest(
                 "首次提交", "https://github.com/aurour384/zx-campus", "https://github.com/aurour384/zx-campus/tree/feat/student-3001",
@@ -461,6 +508,18 @@ class AssignmentSubmissionServiceTest {
         receiver.setClassId(1001L);
         receiver.setReceivedAt(LocalDateTime.now());
         return receiver;
+    }
+
+    private static List<BatchItemEntity> fileBatchItem() {
+        BatchItemEntity file = new BatchItemEntity();
+        file.setId(12L);
+        file.setBatchId(100L);
+        file.setItemCode("FILE_DOC");
+        file.setItemName("交付文件");
+        file.setItemType("FILE");
+        file.setRequiredFlag(true);
+        file.setSortNo(0);
+        return List.of(file);
     }
 
     private static List<BatchItemEntity> batchItems() {
