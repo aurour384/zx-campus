@@ -196,10 +196,17 @@ onMounted(() => {
 </script>
 
 <template>
+  <header class="page__head">
+    <h1 class="page__title">AI 技能</h1>
+    <p class="page__lede">技能版本、发布与单项测试；能力执行为模拟服务。</p>
+  </header>
+
+
   <section class="page">
     <div class="page-head">
       <div class="title-row">
         <h1 class="page-title">智能体与技能目录</h1>
+        <el-tag type="warning" effect="plain" size="small">能力执行为模拟服务</el-tag>
       </div>
       <el-button type="primary" @click="openCreate">新增技能</el-button>
     </div>

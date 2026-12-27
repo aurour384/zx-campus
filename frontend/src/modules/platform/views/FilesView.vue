@@ -101,6 +101,12 @@ onMounted(loadData);
 </script>
 
 <template>
+  <header class="page__head">
+    <h1 class="page__title">文件管理</h1>
+    <p class="page__lede">受控文件存储与引用；文件只通过引用交付，不复制内容。</p>
+  </header>
+
+
   <section class="platform-files">
     <h2>文件管理</h2>
     <p class="page-tip">

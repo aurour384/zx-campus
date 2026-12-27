@@ -38,6 +38,12 @@ onMounted(loadLogs);
 </script>
 
 <template>
+  <header class="page__head">
+    <h1 class="page__title">审计日志</h1>
+    <p class="page__lede">登录、授权与关键操作留痕；只读，不可修改。</p>
+  </header>
+
+
   <section class="platform-audit">
     <h2>操作日志</h2>
     <p class="page-tip">登录、退出、角色切换、文件与配置操作审计；不记录密码、令牌或文件内容。</p>

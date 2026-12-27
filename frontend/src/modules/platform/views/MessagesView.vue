@@ -60,6 +60,12 @@ onMounted(loadMessages);
 </script>
 
 <template>
+  <header class="page__head">
+    <h1 class="page__title">消息与待办</h1>
+    <p class="page__lede">截止提醒、退回待办与改进通知；站内信为唯一入口。</p>
+  </header>
+
+
   <section class="platform-messages">
     <h2>消息与待办</h2>
     <p class="page-tip">同一事件只生成一条提醒；已读不等于办结，办结状态单独记录。</p>

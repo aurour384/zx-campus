@@ -213,19 +213,24 @@ onMounted(loadAll);
 </script>
 
 <template>
-  <div class="directory">
+  <div class="page">
+    <header class="page__head">
+      <h1 class="page__title">师生档案与班级名册</h1>
+      <p class="page__lede">在这里建档、调班，并核对每个班的人数与任课关系。</p>
+    </header>
+
     <div v-if="notice" class="banner banner--ok" role="status">{{ notice }}</div>
     <div v-if="formError" class="banner banner--error" role="alert">{{ formError }}</div>
     <div v-if="error" class="banner banner--error" role="alert">
       {{ error }}
-      <button type="button" @click="loadAll">重试</button>
+      <button type="button" class="btn" @click="loadAll">重试</button>
     </div>
 
     <section class="panel">
       <div class="panel__head">
         <h2>班级名册</h2>
         <label class="inline-field">
-          选择班级
+          <span class="field__label">选择班级</span>
           <select v-model="selectedClassId" data-test="class-select" @change="loadRoster">
             <option value="">请选择</option>
             <option v-for="item in classes" :key="item.classId" :value="item.classId">
@@ -236,12 +241,11 @@ onMounted(loadAll);
       </div>
       <p v-if="loading" class="muted">加载中…</p>
       <template v-else-if="roster">
-        <p class="muted">
-          班主任：{{ roster.headTeacher ? roster.headTeacher.name : '未指定' }} ｜ 课程版本：{{
-            roster.classInfo.courseVersionId ?? '未绑定'
-          }}
+        <p class="roster-meta">
+          班主任：{{ roster.headTeacher ? roster.headTeacher.name : '未指定' }}
+          <span class="muted">｜ 课程版本：{{ roster.classInfo.courseVersionId ?? '未绑定' }}</span>
         </p>
-        <p v-if="roster.students.length === 0" class="muted">该班暂无学生。</p>
+        <p v-if="roster.students.length === 0" class="empty">该班还没有学生。</p>
         <table v-else class="data-table">
           <thead>
             <tr>
@@ -253,7 +257,7 @@ onMounted(loadAll);
           </thead>
           <tbody>
             <tr v-for="student in roster.students" :key="student.studentId">
-              <td>{{ student.studentNo }}</td>
+              <td class="num">{{ student.studentNo }}</td>
               <td>{{ student.name }}</td>
               <td>{{ student.major ?? '—' }}</td>
               <td>{{ student.accountId ?? '未绑定' }}</td>
@@ -261,18 +265,18 @@ onMounted(loadAll);
           </tbody>
         </table>
       </template>
-      <p v-else class="muted">暂无班级或尚未选择班级。</p>
+      <p v-else class="empty">还没有班级，先在下方「建班」建立第一个班。</p>
 
       <div v-if="isAdmin && unassignedStudents.length > 0" class="sub-block">
         <h3>待分班学生</h3>
-        <p class="muted">未分班时仅提示待安排，不展示其他班课表。</p>
+        <p class="muted">未分班时只提示待安排，不展示其他班课表。</p>
         <div v-for="student in unassignedStudents" :key="student.studentId" class="assignment-row">
-          <span>{{ student.studentNo }} {{ student.name }}</span>
+          <span class="num">{{ student.studentNo }} {{ student.name }}</span>
           <select v-model="assignmentTargets[student.studentId]" :data-test="`assign-${student.studentId}`">
             <option value="">选择班级</option>
             <option v-for="item in classes" :key="item.classId" :value="item.classId">{{ item.name }}</option>
           </select>
-          <button type="button" :disabled="submitting" @click="changeStudentClass(student)">分班</button>
+          <button type="button" class="btn" :disabled="submitting" @click="changeStudentClass(student)">分班</button>
         </div>
       </div>
     </section>
@@ -283,15 +287,29 @@ onMounted(loadAll);
 
     <div v-if="isAdmin" class="grid">
       <section class="panel">
-        <h2>教师建档（甲01）</h2>
-        <form class="form" @submit.prevent="submitTeacher">
-          <input v-model="teacherForm.employeeNo" placeholder="工号" data-test="teacher-employee-no" />
-          <input v-model="teacherForm.name" placeholder="姓名" data-test="teacher-name" />
-          <input v-model="teacherForm.accountId" placeholder="账号标识（可选）" />
-          <input v-model="teacherForm.teachingDirection" placeholder="任教方向（可选）" />
-          <button type="submit" :disabled="submitting" data-test="submit-teacher">新建教师</button>
+        <h2>教师建档</h2>
+        <form class="paper-form" @submit.prevent="submitTeacher">
+          <label class="field">
+            <span class="field__label">工号 <b class="req">*</b></span>
+            <input v-model="teacherForm.employeeNo" data-test="teacher-employee-no" placeholder="如 T2001" />
+          </label>
+          <label class="field">
+            <span class="field__label">姓名 <b class="req">*</b></span>
+            <input v-model="teacherForm.name" data-test="teacher-name" placeholder="教师姓名" />
+          </label>
+          <label class="field">
+            <span class="field__label">账号标识（可选）</span>
+            <input v-model="teacherForm.accountId" placeholder="登录账号，可稍后绑定" />
+          </label>
+          <label class="field">
+            <span class="field__label">任教方向（可选）</span>
+            <input v-model="teacherForm.teachingDirection" placeholder="如 Java 后端" />
+          </label>
+          <button type="submit" class="btn btn--primary" :disabled="submitting" data-test="submit-teacher">
+            新建教师
+          </button>
         </form>
-        <p v-if="teachers.length === 0" class="muted">暂无教师档案。</p>
+        <p v-if="teachers.length === 0" class="empty">还没有教师档案。</p>
         <div v-else>
           <div v-for="teacher in teachers" :key="teacher.teacherId" class="assignment-row">
             <span>
@@ -305,6 +323,7 @@ onMounted(loadAll);
             />
             <button
               type="button"
+              class="btn"
               :disabled="submitting"
               :data-test="`submit-bind-${teacher.teacherId}`"
               @click="changeTeacherAccount(teacher)"
@@ -316,53 +335,89 @@ onMounted(loadAll);
       </section>
 
       <section class="panel">
-        <h2>建班（甲02）</h2>
-        <form class="form" @submit.prevent="submitClass">
-          <input v-model="classForm.classCode" placeholder="班级编码" data-test="class-code" />
-          <input v-model="classForm.name" placeholder="班级名称" data-test="class-name" />
-          <input v-model="classForm.headTeacherId" placeholder="班主任编号（可选）" />
-          <input v-model="classForm.courseVersionId" placeholder="课程版本编号（可选）" />
-          <button type="submit" :disabled="submitting" data-test="submit-class">新建班级</button>
+        <h2>建班</h2>
+        <form class="paper-form" @submit.prevent="submitClass">
+          <label class="field">
+            <span class="field__label">班级编码 <b class="req">*</b></span>
+            <input v-model="classForm.classCode" data-test="class-code" placeholder="如 C1001" />
+          </label>
+          <label class="field">
+            <span class="field__label">班级名称 <b class="req">*</b></span>
+            <input v-model="classForm.name" data-test="class-name" placeholder="如 2026 秋-Java 全栈班" />
+          </label>
+          <label class="field">
+            <span class="field__label">班主任编号（可选）</span>
+            <input v-model="classForm.headTeacherId" placeholder="教师编号" />
+          </label>
+          <label class="field">
+            <span class="field__label">课程版本编号（可选）</span>
+            <input v-model="classForm.courseVersionId" placeholder="版本编号" />
+          </label>
+          <button type="submit" class="btn btn--primary" :disabled="submitting" data-test="submit-class">
+            新建班级
+          </button>
         </form>
-        <p v-if="classes.length === 0" class="muted">暂无班级。</p>
-        <ul v-else class="list">
-          <li v-for="item in classes" :key="item.classId">
-            {{ item.classCode }} · {{ item.name }}
-            <span class="muted">（班主任 {{ item.headTeacherId ?? '未指定' }}）</span>
-          </li>
-        </ul>
+        <p v-if="classes.length === 0" class="empty">还没有班级。</p>
+        <table v-else class="data-table">
+          <thead>
+            <tr>
+              <th>编码</th>
+              <th>名称</th>
+              <th>班主任</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in classes" :key="item.classId">
+              <td class="num">{{ item.classCode }}</td>
+              <td>{{ item.name }}</td>
+              <td>{{ item.headTeacherId ?? '未指定' }}</td>
+            </tr>
+          </tbody>
+        </table>
       </section>
 
       <section class="panel">
-        <h2>学生建档与转班（甲02）</h2>
-        <form class="form" @submit.prevent="submitStudent">
-          <input v-model="studentForm.studentNo" placeholder="学号" data-test="student-no" />
-          <input v-model="studentForm.name" placeholder="姓名" data-test="student-name" />
-          <input v-model="studentForm.major" placeholder="专业（可选）" />
-          <input v-model="studentForm.classId" placeholder="班级编号（可留空待分班）" />
-          <button type="submit" :disabled="submitting" data-test="submit-student">新建学生</button>
+        <h2>学生建档与转班</h2>
+        <form class="paper-form" @submit.prevent="submitStudent">
+          <label class="field">
+            <span class="field__label">学号 <b class="req">*</b></span>
+            <input v-model="studentForm.studentNo" data-test="student-no" placeholder="如 S3001" />
+          </label>
+          <label class="field">
+            <span class="field__label">姓名 <b class="req">*</b></span>
+            <input v-model="studentForm.name" data-test="student-name" placeholder="学生姓名" />
+          </label>
+          <label class="field">
+            <span class="field__label">专业（可选）</span>
+            <input v-model="studentForm.major" placeholder="如 软件工程" />
+          </label>
+          <label class="field">
+            <span class="field__label">班级编号（可留空待分班）</span>
+            <input v-model="studentForm.classId" placeholder="班级编号" />
+          </label>
+          <button type="submit" class="btn btn--primary" :disabled="submitting" data-test="submit-student">
+            新建学生
+          </button>
         </form>
-        <p v-if="students.length === 0" class="muted">暂无学生档案。</p>
+        <p v-if="students.length === 0" class="empty">还没有学生档案。</p>
         <div v-else v-for="student in students" :key="student.studentId" class="assignment-row">
-          <span>{{ student.studentNo }} · {{ student.name }}（{{ student.classId ?? '待分班' }}）</span>
+          <span class="num">{{ student.studentNo }} · {{ student.name }}（{{ student.classId ?? '待分班' }}）</span>
           <select v-model="assignmentTargets[student.studentId]" :data-test="`transfer-${student.studentId}`">
             <option value="">选择目标班级</option>
             <option v-for="item in classes" :key="item.classId" :value="item.classId">{{ item.name }}</option>
           </select>
-          <button type="button" :disabled="submitting" @click="changeStudentClass(student)">分班 / 转班</button>
+          <button type="button" class="btn" :disabled="submitting" @click="changeStudentClass(student)">分班 / 转班</button>
         </div>
       </section>
     </div>
+
+    <footer v-if="isAdmin" class="page__foot">
+      当前 {{ classes.length }} 个班级 · {{ teachers.length }} 位老师 · {{ students.length }} 名学生 · 新增与调整保存后立即生效
+    </footer>
   </div>
 </template>
 
 <style scoped>
-.directory {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .panel {
   padding: 16px 20px;
   background: var(--zx-paper);
@@ -393,17 +448,14 @@ onMounted(loadAll);
   gap: 8px;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px;
+.roster-meta {
+  margin: 0 0 8px;
 }
 
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 12px;
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
 }
 
 input,
@@ -417,15 +469,13 @@ button {
   color: var(--zx-ink);
 }
 
-button {
-  cursor: pointer;
-  border-color: var(--zx-brand);
-  color: var(--zx-brand);
+.form input,
+.form select {
+  width: 100%;
 }
 
-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.paper-form .btn {
+  align-self: flex-start;
 }
 
 .banner {
@@ -449,27 +499,6 @@ button:disabled {
 .muted {
   color: var(--zx-soft);
   font-size: 13px;
-}
-
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.data-table th,
-.data-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--zx-line);
-  text-align: left;
-}
-
-.list {
-  margin: 0;
-  padding-left: 18px;
-}
-
-.list li {
-  margin-bottom: 6px;
 }
 
 .sub-block {

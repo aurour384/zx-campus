@@ -68,6 +68,12 @@ onMounted(loadData);
 </script>
 
 <template>
+  <header class="page__head">
+    <h1 class="page__title">课堂录屏</h1>
+    <p class="page__lede">录屏登记、转写与片段预览；AI 摘要为模拟，权限允许范围内可见。</p>
+  </header>
+
+
   <section class="platform-videos">
     <h2>课堂录屏</h2>
     <p class="page-tip">

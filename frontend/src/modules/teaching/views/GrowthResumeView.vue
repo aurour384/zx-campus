@@ -22,11 +22,11 @@ function statusLabel(status: string): string {
   return status;
 }
 
-function statusType(status: string): 'success' | 'warning' | 'danger' | 'info' {
-  if (status === 'PASSED') return 'success';
-  if (status === 'SUBMITTED') return 'warning';
-  if (status === 'RETURNED') return 'danger';
-  return 'info';
+function statusTag(status: string): string {
+  if (status === 'PASSED') return 'tag--ok';
+  if (status === 'SUBMITTED') return 'tag--warn';
+  if (status === 'RETURNED') return 'tag--alert';
+  return '';
 }
 
 function itemContent(work: GrowthWorkView, index: number): string {
@@ -60,131 +60,115 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="growth-page">
-    <header class="page-head">
-      <div>
-        <h2>成长履历</h2>
-        <p class="page-sub">
-          老师确认的课程进度与每份已提交作品并列展示；每版提交保留原件、审核意见与补交结果，草稿不会出现在履历中。
-        </p>
-      </div>
+  <div class="page">
+    <header class="page__head">
+      <h1 class="page__title">成长履历</h1>
+      <p class="page__lede">
+        老师确认的课程进度与每份已提交作品并列展示；每版提交保留原件、审核意见与补交结果，草稿不会出现在履历中。
+      </p>
     </header>
 
-    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="hint" />
+    <div v-if="error" class="banner banner--error" role="alert">{{ error }}</div>
 
-    <div v-if="!isStudent" class="lookup">
-      <el-input
-        v-model="studentId"
-        placeholder="输入学生编号（如 3001）"
-        data-test="growth-student-id"
-        style="max-width: 260px"
-        @keyup.enter="load"
-      />
-      <el-button type="primary" :loading="loading" data-test="growth-load" @click="load">
-        查看成长履历
-      </el-button>
-    </div>
+    <section v-if="!isStudent" class="panel">
+      <div class="lookup">
+        <label class="field">
+          <span class="field__label">学生编号</span>
+          <input
+            v-model="studentId"
+            placeholder="如 3001"
+            data-test="growth-student-id"
+            @keyup.enter="load"
+          />
+        </label>
+        <button type="button" class="btn btn--primary" :disabled="loading" data-test="growth-load" @click="load">
+          查看成长履历
+        </button>
+      </div>
+    </section>
 
-    <div v-if="resume" class="block" data-test="growth-resume">
-      <p class="who">
-        {{ resume.studentName ?? resume.studentId }}（学生 {{ resume.studentId }}） · 班级 {{ resume.classId }}
-      </p>
-
-      <h3>课程进度</h3>
-      <el-table v-if="resume.progress.length > 0" :data="resume.progress" size="small">
-        <el-table-column label="课程版本" width="200">
-          <template #default="{ row }">
-            {{ row.courseVersionName ?? row.courseVersionId ?? '—' }}
-          </template>
-        </el-table-column>
-        <el-table-column label="老师确认" width="120">
-          <template #default="{ row }">
-            <el-tag :type="row.learned ? 'success' : 'info'">{{ row.learned ? '已学' : '未确认已学' }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="确认时间" width="220">
-          <template #default="{ row }">{{ row.learnedAt ?? '—' }}</template>
-        </el-table-column>
-        <el-table-column label="确认老师">
-          <template #default="{ row }">{{ row.confirmedByName ?? row.confirmedBy ?? '—' }}</template>
-        </el-table-column>
-      </el-table>
-      <p v-else class="empty">暂无老师确认的课程进度</p>
-
-      <h3>已提交作品</h3>
-      <p v-if="resume.works.length === 0" class="empty">暂无已提交作品</p>
-      <article v-for="work in resume.works" :key="work.submissionId" class="work" data-test="growth-work">
-        <div class="work-head">
-          <strong>{{ work.batchNo ?? work.batchId }}</strong>
-          <span class="work-title">{{ work.batchTitle }}</span>
-          <el-tag size="small" type="info">V{{ work.versionNo }}</el-tag>
-          <el-tag size="small" :type="statusType(work.status)">{{ statusLabel(work.status) }}</el-tag>
-          <span class="empty">提交 {{ work.submittedAt }}</span>
-          <span class="empty">授课老师 {{ work.teacherName ?? work.teacherId ?? '—' }}</span>
-        </div>
-
-        <p v-if="work.summary" class="summary">{{ work.summary }}</p>
-        <p v-if="work.branchUrl && !work.snapshotSaved" class="empty">
-          分支：{{ work.branchUrl }}（{{ work.snapshotNote ?? '未留存代码快照' }}）
+    <template v-if="resume">
+      <section class="panel" data-test="growth-resume">
+        <p class="who">
+          {{ resume.studentName ?? resume.studentId }}（学生 {{ resume.studentId }}） · 班级 {{ resume.classId }}
         </p>
-        <p v-else-if="work.branchUrl" class="empty">分支：{{ work.branchUrl }}</p>
 
-        <ul class="items">
-          <li v-for="(item, index) in work.items" :key="`${work.submissionId}-${index}`">
-            <span class="item-name">{{ item.itemName ?? item.itemCode ?? item.itemType }}</span>
-            <span class="empty">{{ itemContent(work, index) }}</span>
-          </li>
-        </ul>
+        <h2 class="sub-title">课程进度</h2>
+        <table v-if="resume.progress.length > 0" class="data-table">
+          <thead>
+            <tr>
+              <th>课程版本</th>
+              <th>老师确认</th>
+              <th>确认时间</th>
+              <th>确认老师</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(row, idx) in resume.progress" :key="row.courseVersionId ?? row.courseVersionName ?? idx">
+              <td>{{ row.courseVersionName ?? row.courseVersionId ?? '—' }}</td>
+              <td><span class="tag" :class="row.learned ? 'tag--ok' : ''">{{ row.learned ? '已学' : '未确认已学' }}</span></td>
+              <td class="mono">{{ row.learnedAt ?? '—' }}</td>
+              <td>{{ row.confirmedByName ?? row.confirmedBy ?? '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else class="empty">暂无老师确认的课程进度。</p>
 
-        <div v-for="review in work.reviews" :key="review.reviewId" class="review">
-          <el-tag size="small" :type="review.decision === 'PASSED' ? 'success' : 'danger'">
-            {{ review.decision === 'PASSED' ? '通过' : '退回' }} · 第 {{ review.roundNo }} 轮
-          </el-tag>
-          <span>{{ review.comment }}</span>
-          <span v-if="review.requiredFix" class="empty">需补齐：{{ review.requiredFix }}</span>
-          <span class="empty">{{ review.reviewerName ?? review.reviewerId }} · {{ review.reviewedAt }}</span>
-          <el-tag v-if="review.superseded" size="small" type="info">已被改判取代</el-tag>
-        </div>
-        <p v-if="work.reviews.length === 0" class="empty">该版本暂无审核结论</p>
-      </article>
-    </div>
-  </section>
+        <h2 class="sub-title">已提交作品</h2>
+        <p v-if="resume.works.length === 0" class="empty">暂无已提交作品。</p>
+        <article v-for="work in resume.works" :key="work.submissionId" class="work" data-test="growth-work">
+          <div class="work-head">
+            <strong>{{ work.batchNo ?? work.batchId }}</strong>
+            <span class="work-title">{{ work.batchTitle }}</span>
+            <span class="tag">V{{ work.versionNo }}</span>
+            <span class="tag" :class="statusTag(work.status)">{{ statusLabel(work.status) }}</span>
+            <span class="empty">提交 {{ work.submittedAt }}</span>
+            <span class="empty">授课老师 {{ work.teacherName ?? work.teacherId ?? '—' }}</span>
+          </div>
+
+          <p v-if="work.summary" class="summary">{{ work.summary }}</p>
+          <p v-if="work.branchUrl && !work.snapshotSaved" class="empty">
+            分支：{{ work.branchUrl }}（{{ work.snapshotNote ?? '未留存代码快照' }}）
+          </p>
+          <p v-else-if="work.branchUrl" class="empty">分支：{{ work.branchUrl }}</p>
+
+          <ul class="items">
+            <li v-for="(item, index) in work.items" :key="`${work.submissionId}-${index}`">
+              <span class="item-name">{{ item.itemName ?? item.itemCode ?? item.itemType }}</span>
+              <span class="empty">{{ itemContent(work, index) }}</span>
+            </li>
+          </ul>
+
+          <div v-for="review in work.reviews" :key="review.reviewId" class="review">
+            <span class="tag" :class="review.decision === 'PASSED' ? 'tag--ok' : 'tag--alert'">
+              {{ review.decision === 'PASSED' ? '通过' : '退回' }} · 第 {{ review.roundNo }} 轮
+            </span>
+            <span>{{ review.comment }}</span>
+            <span v-if="review.requiredFix" class="empty">需补齐：{{ review.requiredFix }}</span>
+            <span class="empty">{{ review.reviewerName ?? review.reviewerId }} · {{ review.reviewedAt }}</span>
+            <span v-if="review.superseded" class="tag">已被改判取代</span>
+          </div>
+          <p v-if="work.reviews.length === 0" class="empty">该版本暂无审核结论。</p>
+        </article>
+      </section>
+    </template>
+  </div>
 </template>
 
 <style scoped>
-.growth-page {
-  max-width: 1040px;
-}
-
-.page-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.page-sub {
-  margin: 4px 0 0;
-  color: var(--zx-soft);
-  font-size: 13px;
-}
-
-.hint {
-  margin: 12px 0;
+.sub-title {
+  margin: 18px 0 10px;
+  font-size: 15px;
 }
 
 .lookup {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 12px;
-  margin: 16px 0;
-}
-
-.block {
-  margin-top: 16px;
 }
 
 .who {
+  margin: 0 0 4px;
   font-weight: 600;
 }
 
@@ -192,7 +176,7 @@ onMounted(load);
   margin-top: 16px;
   padding: 12px 16px;
   border: 1px solid var(--zx-line);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--zx-paper);
 }
 
@@ -227,11 +211,6 @@ onMounted(load);
   align-items: center;
   gap: 8px;
   margin-top: 6px;
-  font-size: 13px;
-}
-
-.empty {
-  color: var(--zx-soft);
   font-size: 13px;
 }
 </style>

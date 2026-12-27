@@ -174,6 +174,12 @@ onMounted(loadAll);
 </script>
 
 <template>
+  <header class="page__head">
+    <h1 class="page__title">字典与参数</h1>
+    <p class="page__lede">平台基础数据与参数维护；停用项不可再被选择。</p>
+  </header>
+
+
   <section class="platform-settings">
     <h2>字典与参数</h2>
     <p class="page-tip">字典类型编码、选项编码与存储值创建后不可改写；停用项仍可见但不用于新建。</p>

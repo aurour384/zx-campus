@@ -141,7 +141,8 @@ async function submit(tab: TabKey): Promise<void> {
   }
 }
 
-async function handleTabChange(): Promise<void> {
+async function handleTabChange(tab: TabKey): Promise<void> {
+  activeTab.value = tab;
   result.value = null;
   notice.value = '';
   error.value = '';
@@ -159,98 +160,111 @@ onMounted(bootstrap);
 </script>
 
 <template>
-  <section class="assist-page">
-    <header class="page-head">
-      <div>
-        <h2>学习与求职辅助</h2>
-        <p class="page-sub">
-          答疑、模拟面试、简历辅助可单独开展；发起前请核对本次使用的课程、履历与作品，可随时移除。
-          结果只返回本人，并列明依据与欠缺证据，不虚构经历、不引用同学作品或整班录屏。
-        </p>
-      </div>
+  <div class="page">
+    <header class="page__head">
+      <h1 class="page__title">学习与求职辅助</h1>
+      <p class="page__lede">
+        答疑、模拟面试、简历辅助可单独开展；发起前请核对本次使用的课程、履历与作品，可随时移除。
+        结果只返回本人，并列明依据与欠缺证据，不虚构经历、不引用同学作品或整班录屏。
+      </p>
     </header>
 
-    <el-alert v-if="!isStudent" title="本页仅学生可使用；教师与管理员请使用教学管理与监督功能" type="info" show-icon :closable="false" class="hint" />
-    <el-alert v-else-if="error" :title="error" type="error" show-icon :closable="false" class="hint" />
-    <el-alert v-if="notice" :title="notice" type="success" show-icon :closable="false" class="hint" />
+    <div v-if="!isStudent" class="banner banner--info" role="status">
+      本页仅学生可使用；教师与管理员请使用教学管理与监督功能。
+    </div>
+    <div v-else-if="error" class="banner banner--error" role="alert">{{ error }}</div>
+    <div v-if="notice" class="banner banner--ok" role="status">{{ notice }}</div>
 
     <template v-if="isStudent">
-      <div class="block" data-test="materials">
-        <h3>本次使用的本人材料</h3>
-        <p v-if="materials.length === 0" class="empty">尚未选择材料；请先从下方候选中选入</p>
+      <section class="panel" data-test="materials">
+        <h2>本次使用的本人材料</h2>
+        <p v-if="materials.length === 0" class="empty">尚未选择材料；请先从下方候选中选入。</p>
         <div v-for="material in materials" :key="material.materialId" class="row">
-          <el-tag size="small" type="info">{{ material.materialType === 'COURSE_PROGRESS' ? '课程' : '作品' }}</el-tag>
+          <span class="tag">{{ material.materialType === 'COURSE_PROGRESS' ? '课程' : '作品' }}</span>
           <span>{{ material.label }}</span>
-          <el-button link type="danger" data-test="remove-material" @click="removeMaterial(material)">移除</el-button>
+          <button type="button" class="btn btn--small btn--danger" data-test="remove-material" @click="removeMaterial(material)">
+            移除
+          </button>
         </div>
         <div class="row">
-          <el-select v-model="candidateKey" placeholder="从本人已学课程与本人作品中选入" style="width: 360px" data-test="material-candidate">
-            <el-option
-              v-for="item in catalog"
-              :key="`${item.materialType}:${item.refId}`"
-              :label="item.label"
-              :value="`${item.materialType}:${item.refId}`"
-            />
-          </el-select>
-          <el-button data-test="add-material" @click="addMaterial">选入</el-button>
+          <select v-model="candidateKey" data-test="material-candidate">
+            <option value="">从本人已学课程与本人作品中选入</option>
+            <option v-for="item in catalog" :key="`${item.materialType}:${item.refId}`" :value="`${item.materialType}:${item.refId}`">
+              {{ item.label }}
+            </option>
+          </select>
+          <button type="button" class="btn" data-test="add-material" @click="addMaterial">选入</button>
           <span class="empty">也可以在「求职材料与岗位」页维护同一份材料清单</span>
         </div>
-      </div>
+      </section>
 
-      <el-tabs v-model="activeTab" data-test="learning-tabs" @tab-change="handleTabChange">
-        <el-tab-pane v-for="tab in TABS" :key="tab.key" :label="tab.label" :name="tab.key" />
-      </el-tabs>
-      <p class="hint-text">{{ currentHint() }}</p>
+      <section class="panel">
+        <div class="tabs" data-test="learning-tabs">
+          <button
+            v-for="tab in TABS"
+            :key="tab.key"
+            type="button"
+            class="tab"
+            :class="{ 'tab--active': activeTab === tab.key }"
+            @click="handleTabChange(tab.key)"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
+        <p class="hint-text">{{ currentHint() }}</p>
 
-      <div v-if="activeTab === 'qa'" class="form-card">
-        <h3>学习答疑</h3>
-        <el-input
-          v-model="forms.qa.question"
-          type="textarea"
-          :rows="3"
-          data-test="qa-question"
-          placeholder="写下你的学习问题，例如：组件之间如何传递状态？"
-        />
-        <el-button type="primary" :loading="loading" data-test="submit-qa" @click="submit('qa')">发起答疑</el-button>
-      </div>
+        <div v-if="activeTab === 'qa'" class="form-block">
+          <h3 class="sub-title">学习答疑</h3>
+          <textarea
+            v-model="forms.qa.question"
+            rows="3"
+            data-test="qa-question"
+            placeholder="写下你的学习问题，例如：组件之间如何传递状态？"
+          ></textarea>
+          <button type="button" class="btn btn--primary" :disabled="loading" data-test="submit-qa" @click="submit('qa')">
+            发起答疑
+          </button>
+        </div>
 
-      <div v-else-if="activeTab === 'interview'" class="form-card">
-        <h3>模拟面试</h3>
-        <el-form label-width="110px">
-          <el-form-item label="平台岗位">
-            <el-select v-model="forms.interview.positionId" placeholder="选择平台岗位，可空" clearable style="width: 320px" data-test="interview-position">
-              <el-option
-                v-for="item in positions"
-                :key="item.positionId"
-                :label="`${item.title}（${item.source}）`"
-                :value="item.positionId"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="自填岗位要求">
-            <el-input
+        <div v-else-if="activeTab === 'interview'" class="form-block">
+          <h3 class="sub-title">模拟面试</h3>
+          <label class="field">
+            <span class="field__label">平台岗位</span>
+            <select v-model="forms.interview.positionId" data-test="interview-position">
+              <option value="">选择平台岗位，可空</option>
+              <option v-for="item in positions" :key="item.positionId" :value="item.positionId">
+                {{ item.title }}（{{ item.source }}）
+              </option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">自填岗位要求</span>
+            <textarea
               v-model="forms.interview.requirement"
-              type="textarea"
-              :rows="2"
+              rows="2"
               data-test="interview-requirement"
               placeholder="没有合适岗位时填写岗位要求；与平台岗位二选一"
-            />
-          </el-form-item>
-        </el-form>
-        <el-button type="primary" :loading="loading" data-test="submit-interview" @click="submit('interview')">开始模拟面试</el-button>
-      </div>
+            ></textarea>
+          </label>
+          <button type="button" class="btn btn--primary" :disabled="loading" data-test="submit-interview" @click="submit('interview')">
+            开始模拟面试
+          </button>
+        </div>
 
-      <div v-else class="form-card">
-        <h3>简历辅助</h3>
-        <p class="empty">只用本次选定的课程与作品整理表述，不会补写未提供的经历。</p>
-        <el-button type="primary" :loading="loading" data-test="submit-resume" @click="submit('resume')">生成简历辅助</el-button>
-      </div>
+        <div v-else class="form-block">
+          <h3 class="sub-title">简历辅助</h3>
+          <p class="empty">只用本次选定的课程与作品整理表述，不会补写未提供的经历。</p>
+          <button type="button" class="btn btn--primary" :disabled="loading" data-test="submit-resume" @click="submit('resume')">
+            生成简历辅助
+          </button>
+        </div>
+      </section>
 
-      <div v-if="result" class="block" data-test="assist-result">
-        <h3>辅助结果（只返回本人）</h3>
-        <el-tag size="small" :type="result.simulated ? 'info' : 'success'" data-test="result-source">
+      <section v-if="result" class="panel" data-test="assist-result">
+        <h2>辅助结果（只返回本人）</h2>
+        <span class="tag" :class="result.simulated ? '' : 'tag--ok'" data-test="result-source">
           {{ result.simulated ? '模拟服务结果' : '真实服务结果' }}
-        </el-tag>
+        </span>
         <p v-if="result.positionTitle || result.jobRequirement" class="empty">
           岗位：{{ result.positionTitle ?? result.jobRequirement }}
           <span v-if="result.positionSource">（来源：{{ result.positionSource }}）</span>
@@ -259,63 +273,66 @@ onMounted(bootstrap);
         <p><strong>依据：</strong>{{ result.evidenceBasis }}</p>
         <p><strong>欠缺证据：</strong>{{ result.evidenceGaps }}</p>
         <p class="empty">本次只用材料：{{ result.selectedMaterials.join('、') }}</p>
-      </div>
+      </section>
 
-      <div class="block" data-test="assist-history">
-        <h3>历史记录（{{ activeTab === 'qa' ? '学习答疑' : activeTab === 'interview' ? '模拟面试' : '简历辅助' }}）</h3>
-        <p v-if="history.length === 0" class="empty">暂无记录</p>
+      <section class="panel" data-test="assist-history">
+        <h2>历史记录（{{ activeTab === 'qa' ? '学习答疑' : activeTab === 'interview' ? '模拟面试' : '简历辅助' }}）</h2>
+        <p v-if="history.length === 0" class="empty">暂无记录。</p>
         <div v-for="item in history" :key="item.id" class="row">
-          <span class="empty">{{ item.createdAt }}</span>
-          <el-tag size="small" :type="item.simulated ? 'info' : 'success'">{{ item.simulated ? '模拟' : '真实' }}</el-tag>
+          <span class="empty mono">{{ item.createdAt }}</span>
+          <span class="tag" :class="item.simulated ? '' : 'tag--ok'">{{ item.simulated ? '模拟' : '真实' }}</span>
           <span>{{ item.resultText }}</span>
         </div>
-      </div>
+      </section>
     </template>
-  </section>
+  </div>
 </template>
 
 <style scoped>
-.assist-page {
-  max-width: 1080px;
-}
-
-.page-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.page-sub {
-  margin: 4px 0 0;
-  color: var(--zx-soft);
-  font-size: 13px;
-}
-
-.hint {
-  margin: 12px 0;
-}
-
 .hint-text {
   margin: 4px 0 12px;
   color: var(--zx-soft);
   font-size: 13px;
 }
 
-.form-card {
-  padding: 16px;
-  border: 1px solid var(--zx-line);
-  border-radius: 8px;
-  background: var(--zx-paper);
-  margin-top: 12px;
+.sub-title {
+  margin: 0 0 10px;
+  font-size: 15px;
 }
 
-.form-card .el-button {
-  margin-top: 12px;
+.form-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
 }
 
-.block {
-  margin-top: 20px;
+.form-block textarea,
+.form-block select {
+  width: 100%;
+  max-width: 620px;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--zx-line);
+}
+
+.tab {
+  padding: 8px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--zx-soft);
+  cursor: pointer;
+  font: inherit;
+}
+
+.tab--active {
+  border-bottom-color: var(--zx-brand);
+  color: var(--zx-brand);
+  font-weight: 600;
 }
 
 .row {
@@ -330,10 +347,5 @@ onMounted(bootstrap);
 
 .result-text {
   white-space: pre-wrap;
-}
-
-.empty {
-  color: var(--zx-soft);
-  font-size: 13px;
 }
 </style>

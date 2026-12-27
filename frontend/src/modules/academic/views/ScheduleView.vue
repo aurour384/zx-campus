@@ -272,19 +272,24 @@ onMounted(loadAll);
 </script>
 
 <template>
-  <div class="schedule">
+  <div class="page">
+    <header class="page__head">
+      <h1 class="page__title">教学安排与授课场次</h1>
+      <p class="page__lede">先给班级定培养计划，再分工、排课；改动只影响之后，已发生的记录不改写。</p>
+    </header>
+
     <div v-if="notice" class="banner banner--ok" role="status">{{ notice }}</div>
     <div v-if="formError" class="banner banner--error" role="alert">{{ formError }}</div>
     <div v-if="error" class="banner banner--error" role="alert">
       {{ error }}
-      <button type="button" @click="loadAll">重试</button>
+      <button type="button" class="btn" @click="loadAll">重试</button>
     </div>
 
     <section class="panel">
       <div class="panel__head">
-        <h2>培养计划与教师分工（甲04）</h2>
+        <h2>培养计划</h2>
         <label class="inline-field">
-          选择计划
+          <span class="field__label">当前计划</span>
           <select v-model="selectedPlanId" data-test="plan-select" @change="loadPlanDetail">
             <option value="">请选择</option>
             <option v-for="plan in plans" :key="plan.trainingPlanId" :value="plan.trainingPlanId">
@@ -293,19 +298,28 @@ onMounted(loadAll);
           </select>
         </label>
       </div>
-      <form class="form" @submit.prevent="submitPlan">
-        <select v-model="planForm.classId" data-test="plan-class">
-          <option value="">选择班级</option>
-          <option v-for="item in classes" :key="item.classId" :value="item.classId">{{ item.name }}</option>
-        </select>
-        <select v-model="planForm.courseVersionId" data-test="plan-version">
-          <option value="">选择已发布课程版本</option>
-          <option v-for="version in versions.filter(v => v.status === 'PUBLISHED')" :key="version.courseVersionId" :value="version.courseVersionId">
-            {{ version.versionCode }} · {{ version.name }}
-          </option>
-        </select>
-        <input v-model="planForm.name" placeholder="培养计划名称" data-test="plan-name" />
-        <button type="submit" :disabled="submitting" data-test="submit-plan">新建培养计划</button>
+      <form class="paper-form" @submit.prevent="submitPlan">
+        <label class="field">
+          <span class="field__label">班级</span>
+          <select v-model="planForm.classId" data-test="plan-class">
+            <option value="">选择班级</option>
+            <option v-for="item in classes" :key="item.classId" :value="item.classId">{{ item.name }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field__label">课程版本</span>
+          <select v-model="planForm.courseVersionId" data-test="plan-version">
+            <option value="">选择已发布课程版本</option>
+            <option v-for="version in versions.filter(v => v.status === 'PUBLISHED')" :key="version.courseVersionId" :value="version.courseVersionId">
+              {{ version.versionCode }} · {{ version.name }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field__label">计划名称</span>
+          <input v-model="planForm.name" placeholder="如 2026 秋培养计划" data-test="plan-name" />
+        </label>
+        <button type="submit" class="btn btn--primary" :disabled="submitting" data-test="submit-plan">新建培养计划</button>
       </form>
       <p class="muted">换版只归档旧计划，不改写旧场次与旧授课记录；任教方向不等于访问权限。</p>
     </section>
@@ -313,23 +327,29 @@ onMounted(loadAll);
     <div class="grid">
       <section class="panel">
         <h2>教师分工</h2>
-        <form class="form" @submit.prevent="submitAssignment">
-          <select v-model="assignmentForm.outlineItemId" data-test="assignment-lesson">
-            <option value="">选择课题</option>
-            <option v-for="lesson in lessons" :key="lesson.itemId" :value="lesson.itemId">{{ lesson.name }}</option>
-          </select>
-          <select v-model="assignmentForm.teacherId" data-test="assignment-teacher">
-            <option value="">选择在职教师</option>
-            <option v-for="teacher in activeTeachers" :key="teacher.teacherId" :value="teacher.teacherId">
-              {{ teacher.name }}（{{ teacher.employeeNo }}）
-            </option>
-          </select>
-          <button type="submit" :disabled="submitting || !selectedPlan" data-test="submit-assignment">
+        <form class="paper-form" @submit.prevent="submitAssignment">
+          <label class="field">
+            <span class="field__label">课题</span>
+            <select v-model="assignmentForm.outlineItemId" data-test="assignment-lesson">
+              <option value="">选择课题</option>
+              <option v-for="lesson in lessons" :key="lesson.itemId" :value="lesson.itemId">{{ lesson.name }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">在职教师</span>
+            <select v-model="assignmentForm.teacherId" data-test="assignment-teacher">
+              <option value="">选择在职教师</option>
+              <option v-for="teacher in activeTeachers" :key="teacher.teacherId" :value="teacher.teacherId">
+                {{ teacher.name }}（{{ teacher.employeeNo }}）
+              </option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn--primary" :disabled="submitting || !selectedPlan" data-test="submit-assignment">
             保存分工
           </button>
         </form>
-        <p v-if="assignments.length === 0" class="muted">该计划暂无分工记录。</p>
-        <ul v-else class="list">
+        <p v-if="assignments.length === 0" class="empty">该计划暂无分工记录。</p>
+        <ul v-else class="plain-list">
           <li v-for="item in assignments" :key="item.assignmentId">
             {{ lessonNameOf(item.outlineItemId) }} → {{ teacherNameOf(item.teacherId) }}
           </li>
@@ -338,22 +358,42 @@ onMounted(loadAll);
 
       <section class="panel">
         <h2>排一节课</h2>
-        <form class="form" @submit.prevent="submitSession">
-          <select v-model="sessionForm.outlineItemId" data-test="session-lesson">
-            <option value="">选择课题</option>
-            <option v-for="lesson in lessons" :key="lesson.itemId" :value="lesson.itemId">{{ lesson.name }}</option>
-          </select>
-          <select v-model="sessionForm.teacherId" data-test="session-teacher">
-            <option value="">选择已分工教师</option>
-            <option v-for="teacher in activeTeachers" :key="teacher.teacherId" :value="teacher.teacherId">
-              {{ teacher.name }}（{{ teacher.employeeNo }}）
-            </option>
-          </select>
-          <input v-model="sessionForm.classroom" placeholder="教室" data-test="session-classroom" />
-          <input v-model="sessionForm.sessionDate" type="date" data-test="session-date" />
-          <input v-model="sessionForm.startTime" type="time" data-test="session-start" />
-          <input v-model="sessionForm.endTime" type="time" data-test="session-end" />
-          <button type="submit" :disabled="submitting || !selectedPlan" data-test="submit-session">保存排课</button>
+        <form class="paper-form" @submit.prevent="submitSession">
+          <label class="field">
+            <span class="field__label">课题</span>
+            <select v-model="sessionForm.outlineItemId" data-test="session-lesson">
+              <option value="">选择课题</option>
+              <option v-for="lesson in lessons" :key="lesson.itemId" :value="lesson.itemId">{{ lesson.name }}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">教师</span>
+            <select v-model="sessionForm.teacherId" data-test="session-teacher">
+              <option value="">选择已分工教师</option>
+              <option v-for="teacher in activeTeachers" :key="teacher.teacherId" :value="teacher.teacherId">
+                {{ teacher.name }}（{{ teacher.employeeNo }}）
+              </option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">教室</span>
+            <input v-model="sessionForm.classroom" placeholder="如 实训楼 301" data-test="session-classroom" />
+          </label>
+          <label class="field">
+            <span class="field__label">日期</span>
+            <input v-model="sessionForm.sessionDate" type="date" data-test="session-date" />
+          </label>
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">开始</span>
+              <input v-model="sessionForm.startTime" type="time" data-test="session-start" />
+            </label>
+            <label class="field">
+              <span class="field__label">结束</span>
+              <input v-model="sessionForm.endTime" type="time" data-test="session-end" />
+            </label>
+          </div>
+          <button type="submit" class="btn btn--primary" :disabled="submitting || !selectedPlan" data-test="submit-session">保存排课</button>
         </form>
         <p class="muted">同日时段重叠且班级/教师/教室任一相同时拒绝；首尾相接允许。</p>
       </section>
@@ -362,7 +402,7 @@ onMounted(loadAll);
     <section class="panel">
       <h2>场次列表</h2>
       <p v-if="loading" class="muted">加载中…</p>
-      <p v-else-if="sessions.length === 0" class="muted">暂无排课场次。</p>
+      <p v-else-if="sessions.length === 0" class="empty">暂无排课场次，先在上方排一节课。</p>
       <table v-else class="data-table">
         <thead>
           <tr>
@@ -379,46 +419,51 @@ onMounted(loadAll);
           <tr v-for="session in sessions" :key="session.sessionId">
             <td>{{ classNameOf(session.classId) }}</td>
             <td>{{ lessonNameOf(session.outlineItemId) }} / {{ teacherNameOf(session.teacherId) }}</td>
-            <td>{{ session.sessionDate }} {{ session.startTime }}-{{ session.endTime }}</td>
+            <td class="num">{{ session.sessionDate }} {{ session.startTime }}-{{ session.endTime }}</td>
             <td>{{ session.classroom }}</td>
-            <td>{{ session.status }}</td>
+            <td><span class="tag">{{ session.status }}</span></td>
             <td>
               <template v-if="session.status === 'SCHEDULED'">
-                <input
-                  v-model="rescheduleTargets[session.sessionId].classroom"
-                  :data-test="`reschedule-classroom-${session.sessionId}`"
-                  placeholder="教室"
-                />
-                <input v-model="rescheduleTargets[session.sessionId].sessionDate" type="date" />
-                <input v-model="rescheduleTargets[session.sessionId].startTime" type="time" />
-                <input v-model="rescheduleTargets[session.sessionId].endTime" type="time" />
-                <input
-                  v-model="rescheduleTargets[session.sessionId].reason"
-                  :data-test="`reschedule-reason-${session.sessionId}`"
-                  placeholder="调课原因（必填）"
-                />
-                <button
-                  type="button"
-                  :disabled="submitting"
-                  :data-test="`reschedule-${session.sessionId}`"
-                  @click="changeSession(session)"
-                >
-                  调课
-                </button>
-                <button
-                  type="button"
-                  :disabled="submitting"
-                  :data-test="`cancel-${session.sessionId}`"
-                  @click="cancel(session)"
-                >
-                  取消
-                </button>
+                <div class="cell-form">
+                  <input
+                    v-model="rescheduleTargets[session.sessionId].classroom"
+                    :data-test="`reschedule-classroom-${session.sessionId}`"
+                    placeholder="教室"
+                  />
+                  <input v-model="rescheduleTargets[session.sessionId].sessionDate" type="date" />
+                  <input v-model="rescheduleTargets[session.sessionId].startTime" type="time" />
+                  <input v-model="rescheduleTargets[session.sessionId].endTime" type="time" />
+                  <input
+                    v-model="rescheduleTargets[session.sessionId].reason"
+                    :data-test="`reschedule-reason-${session.sessionId}`"
+                    placeholder="调课原因（必填）"
+                  />
+                  <button
+                    type="button"
+                    class="btn btn--small"
+                    :disabled="submitting"
+                    :data-test="`reschedule-${session.sessionId}`"
+                    @click="changeSession(session)"
+                  >
+                    调课
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn--small btn--ghost"
+                    :disabled="submitting"
+                    :data-test="`cancel-${session.sessionId}`"
+                    @click="cancel(session)"
+                  >
+                    取消
+                  </button>
+                </div>
               </template>
               <span v-else class="muted">已授或已取消场次不改写</span>
             </td>
             <td>
               <button
                 type="button"
+                class="btn btn--small"
                 :data-test="`reschedule-history-${session.sessionId}`"
                 @click="openHistory(session)"
               >
@@ -433,9 +478,9 @@ onMounted(loadAll);
     <section v-if="historyFor" class="panel" data-test="reschedule-history-panel">
       <div class="panel__head">
         <h2>调课记录：{{ lessonNameOf(historyFor.outlineItemId) }} {{ historyFor.sessionDate }}</h2>
-        <button type="button" @click="historyFor = null">收起</button>
+        <button type="button" class="btn btn--small" @click="historyFor = null">收起</button>
       </div>
-      <p v-if="historyList.length === 0" class="muted">暂无调课记录。</p>
+      <p v-if="historyList.length === 0" class="empty">暂无调课记录。</p>
       <table v-else class="data-table">
         <thead>
           <tr>
@@ -450,13 +495,13 @@ onMounted(loadAll);
         </thead>
         <tbody>
           <tr v-for="record in historyList" :key="record.rescheduleId">
-            <td>{{ record.oldSessionDate }} {{ record.oldStartTime }}-{{ record.oldEndTime }}</td>
+            <td class="num">{{ record.oldSessionDate }} {{ record.oldStartTime }}-{{ record.oldEndTime }}</td>
             <td>{{ record.oldClassroom }}</td>
-            <td>{{ record.newSessionDate }} {{ record.newStartTime }}-{{ record.newEndTime }}</td>
+            <td class="num">{{ record.newSessionDate }} {{ record.newStartTime }}-{{ record.newEndTime }}</td>
             <td>{{ record.newClassroom }}</td>
             <td>{{ record.reason }}</td>
             <td>{{ record.operator }}</td>
-            <td>{{ record.createdAt }}</td>
+            <td class="num">{{ record.createdAt }}</td>
           </tr>
         </tbody>
       </table>
@@ -465,12 +510,6 @@ onMounted(loadAll);
 </template>
 
 <style scoped>
-.schedule {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .panel {
   padding: 16px 20px;
   background: var(--zx-paper);
@@ -502,13 +541,6 @@ onMounted(loadAll);
   gap: 16px;
 }
 
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
 input,
 select,
 button {
@@ -520,15 +552,8 @@ button {
   color: var(--zx-ink);
 }
 
-button {
-  cursor: pointer;
-  border-color: var(--zx-brand);
-  color: var(--zx-brand);
-}
-
-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.paper-form .btn {
+  align-self: flex-start;
 }
 
 .banner {
@@ -554,24 +579,23 @@ button:disabled {
   font-size: 13px;
 }
 
-.list {
+.cell-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cell-form input {
+  width: 108px;
+}
+
+.plain-list {
   margin: 0;
   padding-left: 18px;
 }
 
-.list li {
+.plain-list li {
   margin-bottom: 6px;
-}
-
-.data-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.data-table th,
-.data-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--zx-line);
-  text-align: left;
 }
 </style>

@@ -12,12 +12,7 @@ import {
   selectJobMaterial,
   updateJobPosition,
 } from '../api/teaching';
-import type {
-  JobMatchView,
-  JobMaterialCandidateView,
-  JobMaterialView,
-  JobPositionView,
-} from '../types';
+import type { JobMatchView, JobMaterialCandidateView, JobMaterialView, JobPositionView } from '../types';
 
 const auth = useAuthStore();
 const isAdmin = computed(() => auth.user?.activeRole === 'ADMIN');
@@ -25,20 +20,13 @@ const isAdmin = computed(() => auth.user?.activeRole === 'ADMIN');
 const error = ref('');
 const notice = ref('');
 const loading = ref(false);
-
 const positions = ref<JobPositionView[]>([]);
 const catalog = ref<JobMaterialCandidateView[]>([]);
 const materials = ref<JobMaterialView[]>([]);
 const matchForm = reactive({ positionId: '', jobRequirement: '' });
 const result = ref<JobMatchView | null>(null);
 const history = ref<JobMatchView[]>([]);
-
-const positionForm = reactive({
-  title: '',
-  source: '',
-  duties: '',
-  skillRequirements: '',
-});
+const positionForm = reactive({ title: '', source: '', duties: '', skillRequirements: '' });
 const editingId = ref('');
 
 function messageOf(err: unknown): string {
@@ -199,186 +187,182 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="job-page">
-    <header class="page-head">
-      <div>
-        <h2>求职材料与岗位</h2>
-        <p class="page-sub">
-          岗位由平台维护，不依赖企业入驻；材料只从本人已学课程与本人作品中选择，可随时移除。
-          结果只返回本人，并列出匹配依据与欠缺的证据。
-        </p>
-      </div>
+  <div class="page">
+    <header class="page__head">
+      <h1 class="page__title">求职材料与岗位</h1>
+      <p class="page__lede">
+        岗位由平台维护，不依赖企业入驻；材料只从本人已学课程与本人作品中选择，可随时移除。
+        结果只返回本人，并列出匹配依据与欠缺的证据。
+      </p>
     </header>
 
-    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="hint" />
-    <el-alert v-if="notice" :title="notice" type="success" show-icon :closable="false" class="hint" />
+    <div v-if="error" class="banner banner--error" role="alert">{{ error }}</div>
+    <div v-if="notice" class="banner banner--ok" role="status">{{ notice }}</div>
 
     <template v-if="isAdmin">
-      <div class="form-card">
-        <h3>{{ editingId ? '修改岗位' : '维护招聘岗位' }}</h3>
-        <el-form label-width="100px">
-          <el-form-item label="岗位名称">
-            <el-input v-model="positionForm.title" placeholder="如 Java 后端开发实习生" />
-          </el-form-item>
-          <el-form-item label="岗位来源">
-            <el-input v-model="positionForm.source" placeholder="如 校园招聘平台" />
-          </el-form-item>
-          <el-form-item label="岗位职责">
-            <el-input v-model="positionForm.duties" type="textarea" :rows="2" />
-          </el-form-item>
-          <el-form-item label="技能要求">
-            <el-input v-model="positionForm.skillRequirements" type="textarea" :rows="2" />
-          </el-form-item>
-        </el-form>
-        <el-button type="primary" data-test="create-position" @click="savePosition">
-          {{ editingId ? '保存修改' : '新建岗位' }}
-        </el-button>
-        <el-button v-if="editingId" class="inline-action" @click="resetPositionForm">取消</el-button>
-      </div>
+      <section class="panel">
+        <h2>{{ editingId ? '修改岗位' : '维护招聘岗位' }}</h2>
+        <form class="paper-form" @submit.prevent="savePosition">
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">岗位名称</span>
+              <input v-model="positionForm.title" placeholder="如 Java 后端开发实习生" />
+            </label>
+            <label class="field">
+              <span class="field__label">岗位来源</span>
+              <input v-model="positionForm.source" placeholder="如 校园招聘平台" />
+            </label>
+          </div>
+          <label class="field">
+            <span class="field__label">岗位职责</span>
+            <textarea v-model="positionForm.duties" rows="2"></textarea>
+          </label>
+          <label class="field">
+            <span class="field__label">技能要求</span>
+            <textarea v-model="positionForm.skillRequirements" rows="2"></textarea>
+          </label>
+          <div class="actions">
+            <button type="submit" class="btn btn--primary" data-test="create-position">
+              {{ editingId ? '保存修改' : '新建岗位' }}
+            </button>
+            <button v-if="editingId" type="button" class="btn" @click="resetPositionForm">取消</button>
+          </div>
+        </form>
+      </section>
 
-      <h3>岗位列表</h3>
-      <el-table :data="positions" size="small" data-test="position-table">
-        <el-table-column prop="title" label="岗位名称" width="200" />
-        <el-table-column prop="source" label="来源" width="160" />
-        <el-table-column prop="skillRequirements" label="技能要求" />
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <el-tag size="small" :type="row.status === 'ENABLED' ? 'success' : 'info'">
-              {{ row.status === 'ENABLED' ? '可匹配' : '已撤下' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="180">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="editPosition(row)">修改</el-button>
-            <el-button link type="warning" data-test="toggle-position" @click="toggleStatus(row)">
-              {{ row.status === 'ENABLED' ? '撤下' : '恢复' }}
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <section class="panel">
+        <h2>岗位列表</h2>
+        <table v-if="positions.length > 0" class="data-table" data-test="position-table">
+          <thead>
+            <tr>
+              <th>岗位名称</th>
+              <th>来源</th>
+              <th>技能要求</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in positions" :key="row.positionId">
+              <td>{{ row.title }}</td>
+              <td>{{ row.source }}</td>
+              <td>{{ row.skillRequirements }}</td>
+              <td><span class="tag" :class="row.status === 'ENABLED' ? 'tag--ok' : ''">{{ row.status === 'ENABLED' ? '可匹配' : '已撤下' }}</span></td>
+              <td>
+                <button type="button" class="btn btn--small" @click="editPosition(row)">修改</button>
+                <button type="button" class="btn btn--small" data-test="toggle-position" @click="toggleStatus(row)">
+                  {{ row.status === 'ENABLED' ? '撤下' : '恢复' }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else class="empty">暂无岗位。</p>
+      </section>
     </template>
 
     <template v-else>
-      <div class="block" data-test="material-catalog">
-        <h3>本人履历与作品</h3>
-        <p v-if="catalog.length === 0" class="empty">暂无可选材料；课程已学与本人提交的作品会出现在这里</p>
-        <el-table :data="catalog" size="small">
-          <el-table-column label="类型" width="130">
-            <template #default="{ row }">
-              {{ row.materialType === 'COURSE_PROGRESS' ? '课程进度' : '作品提交' }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="label" label="材料" />
-          <el-table-column prop="detail" label="说明" width="240" />
-          <el-table-column label="操作" width="120">
-            <template #default="{ row }">
-              <el-button link type="primary" data-test="select-material" @click="selectMaterial(row)">选入</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </div>
+      <section class="panel" data-test="material-catalog">
+        <h2>本人履历与作品</h2>
+        <p v-if="catalog.length === 0" class="empty">暂无可选材料；课程已学与本人提交的作品会出现在这里。</p>
+        <table v-else class="data-table">
+          <thead>
+            <tr>
+              <th>类型</th>
+              <th>材料</th>
+              <th>说明</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in catalog" :key="`${row.materialType}:${row.refId}`">
+              <td>{{ row.materialType === 'COURSE_PROGRESS' ? '课程进度' : '作品提交' }}</td>
+              <td>{{ row.label }}</td>
+              <td>{{ row.detail }}</td>
+              <td>
+                <button type="button" class="btn btn--small" data-test="select-material" @click="selectMaterial(row)">选入</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
 
-      <div class="block" data-test="selected-material">
-        <h3>已选求职材料（可移除）</h3>
-        <p v-if="materials.length === 0" class="empty">尚未选择材料</p>
+      <section class="panel" data-test="selected-material">
+        <h2>已选求职材料（可移除）</h2>
+        <p v-if="materials.length === 0" class="empty">尚未选择材料。</p>
         <div v-for="material in materials" :key="material.materialId" class="material-row">
-          <el-tag size="small" type="info">{{ material.materialType === 'COURSE_PROGRESS' ? '课程' : '作品' }}</el-tag>
+          <span class="tag">{{ material.materialType === 'COURSE_PROGRESS' ? '课程' : '作品' }}</span>
           <span>{{ material.label }}</span>
-          <el-button link type="danger" data-test="remove-material" @click="removeMaterial(material)">移除</el-button>
+          <button type="button" class="btn btn--small btn--danger" data-test="remove-material" @click="removeMaterial(material)">
+            移除
+          </button>
         </div>
-      </div>
+      </section>
 
-      <div class="form-card">
-        <h3>发起岗位匹配</h3>
-        <el-form label-width="110px">
-          <el-form-item label="平台岗位">
-            <el-select v-model="matchForm.positionId" placeholder="选择平台岗位，可空" clearable style="width: 320px">
-              <el-option
-                v-for="item in positions"
-                :key="item.positionId"
-                :label="`${item.title}（${item.source}）`"
-                :value="item.positionId"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="自填岗位要求">
-            <el-input
+      <section class="panel">
+        <h2>发起岗位匹配</h2>
+        <form class="paper-form" @submit.prevent="submitMatch">
+          <label class="field">
+            <span class="field__label">平台岗位</span>
+            <select v-model="matchForm.positionId">
+              <option value="">选择平台岗位，可空</option>
+              <option v-for="item in positions" :key="item.positionId" :value="item.positionId">
+                {{ item.title }}（{{ item.source }}）
+              </option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field__label">自填岗位要求</span>
+            <textarea
               v-model="matchForm.jobRequirement"
-              type="textarea"
-              :rows="2"
+              rows="2"
               data-test="job-requirement"
               placeholder="没有合适岗位时自行填写要求；与平台岗位二选一，两者都空时提示补充"
-            />
-          </el-form-item>
-        </el-form>
-        <el-button type="primary" :loading="loading" data-test="match-job" @click="submitMatch">开始匹配</el-button>
-      </div>
+            ></textarea>
+          </label>
+          <button type="submit" class="btn btn--primary" :disabled="loading" data-test="match-job">开始匹配</button>
+        </form>
+      </section>
 
-      <div v-if="result" class="block" data-test="match-result">
-        <h3>匹配结果（只返回本人）</h3>
+      <section v-if="result" class="panel" data-test="match-result">
+        <h2>匹配结果（只返回本人）</h2>
         <p class="empty">
           岗位：{{ result.positionTitle ?? result.jobRequirement ?? '自填要求' }}
           <span v-if="result.positionSource">（来源：{{ result.positionSource }}）</span>
         </p>
-        <el-tag size="small" :type="result.simulated ? 'info' : 'success'">
-          {{ result.simulated ? '模拟服务结果' : '真实服务结果' }}
-        </el-tag>
+        <span class="tag" :class="result.simulated ? '' : 'tag--ok'">{{ result.simulated ? '模拟服务结果' : '真实服务结果' }}</span>
         <p class="result-text">{{ result.resultText }}</p>
         <p><strong>匹配依据：</strong>{{ result.evidenceBasis }}</p>
         <p><strong>欠缺证据：</strong>{{ result.evidenceGaps }}</p>
         <p class="empty">本次只用材料：{{ result.materials.join('、') }}</p>
-      </div>
+      </section>
 
-      <div class="block" data-test="match-history">
-        <h3>历史匹配结果</h3>
-        <p v-if="history.length === 0" class="empty">暂无匹配记录</p>
-        <div v-for="item in history" :key="item.id" class="history-row">
-          <span class="empty">{{ item.createdAt }}</span>
+      <section class="panel" data-test="match-history">
+        <h2>历史匹配结果</h2>
+        <p v-if="history.length === 0" class="empty">暂无匹配记录。</p>
+        <div v-for="item in history" :key="item.id" class="material-row">
+          <span class="empty mono">{{ item.createdAt }}</span>
           <span>{{ item.positionTitle ?? item.jobRequirement ?? '自填要求' }}</span>
           <span class="empty">{{ item.resultText }}</span>
         </div>
-      </div>
+      </section>
     </template>
-  </section>
+  </div>
 </template>
 
 <style scoped>
-.job-page {
-  max-width: 1080px;
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
 }
 
-.page-head {
+.actions {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
 }
 
-.page-sub {
-  margin: 4px 0 0;
-  color: var(--zx-soft);
-  font-size: 13px;
-}
-
-.hint {
-  margin: 12px 0;
-}
-
-.form-card {
-  padding: 16px;
-  border: 1px solid var(--zx-line);
-  border-radius: 8px;
-  background: var(--zx-paper);
-  margin-top: 16px;
-}
-
-.block {
-  margin-top: 24px;
-}
-
-.material-row,
-.history-row {
+.material-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -390,10 +374,5 @@ onMounted(async () => {
 
 .result-text {
   white-space: pre-wrap;
-}
-
-.empty {
-  color: var(--zx-soft);
-  font-size: 13px;
 }
 </style>

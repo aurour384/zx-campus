@@ -36,42 +36,31 @@ async function submit(): Promise<void> {
 <template>
   <div class="login-page">
     <section class="login-card">
-      <h1>知行课堂</h1>
-      <p class="login-desc">教学与项目实训管理平台</p>
+      <h1 class="login-title">知行课堂</h1>
+      <p class="login-desc">教学与项目实训管理平台 · 从备课到反馈，一路可追</p>
 
-      <el-alert
-        v-if="errorMessage"
-        class="login-alert"
-        :title="errorMessage"
-        type="error"
-        :closable="false"
-        show-icon
-      />
+      <div v-if="errorMessage" class="banner banner--error" role="alert">{{ errorMessage }}</div>
 
-      <el-form label-position="top" @submit.prevent="submit">
-        <el-form-item label="账号">
-          <el-input
-            v-model="form.username"
-            placeholder="请输入账号"
-            autocomplete="username"
-            :disabled="submitting"
-          />
-        </el-form-item>
-        <el-form-item label="密码">
-          <el-input
+      <form class="paper-form" @submit.prevent="submit">
+        <label class="field">
+          <span class="field__label">账号</span>
+          <input v-model="form.username" placeholder="请输入账号" autocomplete="username" :disabled="submitting" />
+        </label>
+        <label class="field">
+          <span class="field__label">密码</span>
+          <input
             v-model="form.password"
             type="password"
             placeholder="请输入密码"
             autocomplete="current-password"
-            show-password
             :disabled="submitting"
             @keyup.enter="submit"
           />
-        </el-form-item>
-        <el-button class="login-submit" type="primary" native-type="submit" :loading="submitting">
-          登录
-        </el-button>
-      </el-form>
+        </label>
+        <button type="submit" class="btn btn--primary login-submit" :disabled="submitting">
+          {{ submitting ? '登录中…' : '登录' }}
+        </button>
+      </form>
 
       <p v-if="demoHint" class="login-hint">{{ demoHint }}</p>
     </section>
@@ -85,30 +74,32 @@ async function submit(): Promise<void> {
   justify-content: center;
   min-height: 100%;
   padding: 24px;
-  background: linear-gradient(135deg, #112348 0%, #254acb 100%);
+  background: var(--zx-bg);
 }
 
 .login-card {
-  width: min(400px, 100%);
-  padding: 32px;
-  border-radius: 12px;
+  width: min(420px, 100%);
+  padding: 36px 32px 28px;
+  border: 1px solid var(--zx-line);
+  border-top: 3px solid var(--zx-brand);
+  border-radius: 4px;
   background: var(--zx-paper);
-  box-shadow: 0 18px 48px rgb(17 35 72 / 30%);
+  box-shadow: 0 12px 32px rgb(32 78 120 / 12%);
 }
 
-h1 {
-  margin: 0 0 4px;
-  font-size: 24px;
+.login-title {
+  margin: 0 0 6px;
   color: var(--zx-ink);
+  font-family: var(--zx-serif);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 42px;
 }
 
 .login-desc {
   margin: 0 0 24px;
   color: var(--zx-soft);
-}
-
-.login-alert {
-  margin-bottom: 16px;
+  font-size: 13px;
 }
 
 .login-submit {

@@ -310,10 +310,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <header class="page__head">
+    <h1 class="page__title">AI 调用记录</h1>
+    <p class="page__lede">每次调用保存输入输出快照与关联学生，按时间可回看。</p>
+  </header>
+
+
   <section class="page">
     <div class="page-head">
       <div class="title-row">
         <h1 class="page-title">AI 调用记录</h1>
+        <el-tag type="warning" effect="plain" size="small">当前能力为模拟服务</el-tag>
       </div>
       <div class="head-actions">
         <el-button type="primary" @click="openCreate">发起调用</el-button>
