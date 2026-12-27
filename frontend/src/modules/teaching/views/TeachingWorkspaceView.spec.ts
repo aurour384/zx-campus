@@ -1,6 +1,7 @@
 import ElementPlus from 'element-plus';
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as directoryApi from '@/modules/academic/api/directory';
 import * as teachingApi from '../api/teaching';
 import TeachingWorkspaceView from './TeachingWorkspaceView.vue';
 
@@ -146,6 +147,29 @@ describe('TeachingWorkspaceView 审核', () => {
     await flushPromises();
     return wrapper;
   }
+
+  it('学生新提交后点刷新可看到最新待审记录', async () => {
+    vi.mocked(directoryApi.fetchClasses).mockResolvedValue([{ classId: '1001', name: '软件1班' }] as never);
+    vi.mocked(directoryApi.fetchRoster).mockResolvedValue({ students: [] } as never);
+    api.fetchPendingSubmissions.mockReset();
+    api.fetchPendingSubmissions
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ ...pendingRow, submissionId: '9002', studentName: '李同学' }]);
+
+    const wrapper = mount(TeachingWorkspaceView, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    const tables = wrapper.findAllComponents({ name: 'ElTable' });
+    tables[0].vm.$emit('row-click', batchSummary);
+    await flushPromises();
+    expect(wrapper.text()).toContain('暂无符合条件的提交');
+
+    await wrapper.find('[data-test="refresh-pending"]').trigger('click');
+    await flushPromises();
+
+    expect(api.fetchPendingSubmissions.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(wrapper.text()).toContain('李同学');
+    wrapper.unmount();
+  }, 15000);
 
   it('退回时必须写明需补齐材料，且带上退回意见提交', async () => {
     const wrapper = await openDetail();
