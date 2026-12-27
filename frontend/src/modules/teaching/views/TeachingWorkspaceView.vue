@@ -32,7 +32,7 @@ import type {
 const classes = ref<ClassView[]>([]);
 const rosterStudents = ref<StudentView[]>([]);
 const selectedClassId = ref('');
-const activeTab = ref('session');
+const activeTab = ref<'session' | 'batch'>('session');
 
 const error = ref('');
 const notice = ref('');
@@ -396,385 +396,391 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="teaching-page">
-    <header class="page-head">
+  <div class="page">
+    <header class="page__head">
       <div>
-        <h2>授课与作业</h2>
-        <p class="page-sub">实际授课与计划分别保留；全班与单人任务分别成批；课程已学只由负责老师确认。</p>
+        <h1 class="page__title">授课与作业</h1>
+        <p class="page__lede">
+          实际授课与计划分别保留；全班与单人任务分别成批；课程已学只由负责老师确认。
+        </p>
       </div>
-      <el-select v-model="selectedClassId" placeholder="选择班级" style="width: 220px">
-        <el-option v-for="item in classes" :key="item.classId" :label="item.name" :value="item.classId" />
-      </el-select>
+      <label class="field field--inline">
+        <span class="field__label">班级</span>
+        <select v-model="selectedClassId">
+          <option v-for="item in classes" :key="item.classId" :value="item.classId">{{ item.name }}</option>
+        </select>
+      </label>
     </header>
 
-    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="hint" />
-    <el-alert v-if="notice" :title="notice" type="success" show-icon :closable="false" class="hint" />
+    <div v-if="error" class="banner banner--error" role="alert">{{ error }}</div>
+    <div v-if="notice" class="banner banner--ok" role="status">{{ notice }}</div>
 
-    <el-tabs v-model="activeTab">
-      <el-tab-pane label="实际授课与进度" name="session">
-        <el-form label-width="120px" class="form-card">
-          <el-form-item label="场次编号">
-            <el-input v-model="sessionForm.sessionId" style="width: 200px" placeholder="甲04 场次编号" />
-            <el-button class="inline-action" @click="loadSession">查询已有记录</el-button>
-          </el-form-item>
-          <el-form-item label="计划时间">
-            <el-date-picker
-              v-model="sessionForm.plannedStartAt"
-              type="datetime"
-              value-format="YYYY-MM-DDTHH:mm:ssZ"
-              placeholder="计划开始"
-            />
-            <el-date-picker
-              v-model="sessionForm.plannedEndAt"
-              type="datetime"
-              value-format="YYYY-MM-DDTHH:mm:ssZ"
-              placeholder="计划结束"
-              class="inline-action"
-            />
-          </el-form-item>
-          <el-form-item label="计划内容">
-            <el-input v-model="sessionForm.plannedContent" placeholder="计划授课内容（快照，可空）" />
-          </el-form-item>
-          <el-form-item label="实际时间">
-            <el-date-picker
-              v-model="sessionForm.actualStartAt"
-              type="datetime"
-              value-format="YYYY-MM-DDTHH:mm:ssZ"
-              placeholder="实际开始"
-            />
-            <el-date-picker
-              v-model="sessionForm.actualEndAt"
-              type="datetime"
-              value-format="YYYY-MM-DDTHH:mm:ssZ"
-              placeholder="实际结束"
-              class="inline-action"
-            />
-          </el-form-item>
-          <el-form-item label="实际内容">
-            <el-input v-model="sessionForm.actualContent" type="textarea" :rows="3" placeholder="实际授课内容与进度" />
-          </el-form-item>
-          <el-form-item label="进度说明">
-            <el-input v-model="sessionForm.progressNote" placeholder="例外或进度说明，可空" />
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" :loading="loading" @click="saveSession">保存实际授课</el-button>
-          </el-form-item>
-        </el-form>
+    <div class="tabs">
+      <button type="button" class="tab" :class="{ 'tab--active': activeTab === 'session' }" @click="activeTab = 'session'">
+        实际授课与进度
+      </button>
+      <button type="button" class="tab" :class="{ 'tab--active': activeTab === 'batch' }" @click="activeTab = 'batch'">
+        作业发布与待审
+      </button>
+    </div>
 
-        <div v-if="currentRecord" class="block">
-          <h3>本节确认（记录 {{ currentRecord.recordId }} · {{ currentRecord.status }}）</h3>
-          <el-table :data="sessionStudents" size="small">
-            <el-table-column prop="studentName" label="学生" width="140" />
-            <el-table-column label="本节完成" width="120">
-              <template #default="{ row }">
-                <el-tag :type="row.completed ? 'success' : 'info'">{{ row.completed ? '已完成' : '未确认' }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="课程已学" width="120">
-              <template #default="{ row }">
-                <el-tag :type="row.learned ? 'success' : 'info'">{{ row.learned ? '已学' : '未确认' }}</el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作">
-              <template #default="{ row }">
-                <el-button size="small" :disabled="row.completed" @click="markSessionCompleted(row.studentId)">
+    <template v-if="activeTab === 'session'">
+      <section class="panel">
+        <h2>记录实际授课</h2>
+        <form class="paper-form" @submit.prevent="saveSession">
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">场次编号</span>
+              <input v-model="sessionForm.sessionId" placeholder="甲04 场次编号" />
+            </label>
+            <div class="actions">
+              <button type="button" class="btn" @click="loadSession">查询已有记录</button>
+            </div>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">计划开始</span>
+              <input v-model="sessionForm.plannedStartAt" type="datetime-local" />
+            </label>
+            <label class="field">
+              <span class="field__label">计划结束</span>
+              <input v-model="sessionForm.plannedEndAt" type="datetime-local" />
+            </label>
+          </div>
+          <label class="field">
+            <span class="field__label">计划内容</span>
+            <input v-model="sessionForm.plannedContent" placeholder="计划授课内容（快照，可空）" />
+          </label>
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">实际开始</span>
+              <input v-model="sessionForm.actualStartAt" type="datetime-local" />
+            </label>
+            <label class="field">
+              <span class="field__label">实际结束</span>
+              <input v-model="sessionForm.actualEndAt" type="datetime-local" />
+            </label>
+          </div>
+          <label class="field">
+            <span class="field__label">实际内容</span>
+            <textarea v-model="sessionForm.actualContent" rows="3" placeholder="实际授课内容与进度"></textarea>
+          </label>
+          <label class="field">
+            <span class="field__label">进度说明</span>
+            <input v-model="sessionForm.progressNote" placeholder="例外或进度说明，可空" />
+          </label>
+          <button type="submit" class="btn btn--primary" :disabled="loading">保存实际授课</button>
+        </form>
+      </section>
+
+      <section v-if="currentRecord" class="panel">
+        <h2>本节确认（记录 {{ currentRecord.recordId }} · {{ currentRecord.status }}）</h2>
+        <table v-if="sessionStudents.length > 0" class="data-table">
+          <thead>
+            <tr>
+              <th>学生</th>
+              <th>本节完成</th>
+              <th>课程已学</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in sessionStudents" :key="row.studentId">
+              <td>{{ row.studentName }}</td>
+              <td><span class="tag" :class="row.completed ? 'tag--ok' : ''">{{ row.completed ? '已完成' : '未确认' }}</span></td>
+              <td><span class="tag" :class="row.learned ? 'tag--ok' : ''">{{ row.learned ? '已学' : '未确认' }}</span></td>
+              <td>
+                <button type="button" class="btn btn--small" :disabled="row.completed" @click="markSessionCompleted(row.studentId)">
                   确认本节完成
-                </el-button>
-                <el-button size="small" type="primary" :disabled="row.learned" @click="markLearned(row.studentId)">
+                </button>
+                <button type="button" class="btn btn--small btn--primary" :disabled="row.learned" @click="markLearned(row.studentId)">
                   确认课程已学
-                </el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <el-alert
-            class="hint"
-            type="info"
-            :closable="false"
-            title="本节完成与作业通过都不会自动变为课程已学；右侧按钮是唯一入口，且只影响该学生。"
-          />
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="empty">
+          本节完成与作业通过都不会自动变为课程已学；右侧按钮是唯一入口，且只影响该学生。
+        </p>
 
-          <h3>更正授课记录</h3>
-          <el-form label-width="120px">
-            <el-form-item label="实际内容">
-              <el-input v-model="correction.actualContent" placeholder="更正后的实际内容，不改则留空" />
-            </el-form-item>
-            <el-form-item label="进度说明">
-              <el-input v-model="correction.progressNote" placeholder="更正后的进度说明，不改则留空" />
-            </el-form-item>
-            <el-form-item label="更正原因">
-              <el-input v-model="correction.reason" placeholder="必填，原值、原因与处理人都会留痕" />
-            </el-form-item>
-            <el-form-item>
-              <el-button :disabled="!correction.reason.trim()" @click="saveCorrection">保存更正</el-button>
-            </el-form-item>
-          </el-form>
-        </div>
-      </el-tab-pane>
-
-      <el-tab-pane label="作业发布与待审" name="batch">
-        <el-form label-width="120px" class="form-card">
-          <el-form-item label="任务标题">
-            <el-input v-model="batchForm.title" placeholder="如：需求文档与个人分支首次提交" />
-          </el-form-item>
-          <el-form-item label="任务说明">
-            <el-input v-model="batchForm.taskDescription" type="textarea" :rows="2" />
-          </el-form-item>
-          <el-form-item label="截止时间">
-            <el-date-picker
-              v-model="batchForm.dueAt"
-              type="datetime"
-              value-format="YYYY-MM-DDTHH:mm:ssZ"
-              placeholder="本批截止时间"
-            />
-          </el-form-item>
-          <el-form-item label="发布范围">
-            <el-radio-group v-model="batchForm.scopeType">
-              <el-radio value="WHOLE_CLASS">全班</el-radio>
-              <el-radio value="SINGLE_STUDENT">单人</el-radio>
-              <el-radio value="PART_SELECTION">部分学生</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="接收名单">
-            <el-select v-model="batchForm.receiverIds" multiple placeholder="选择接收学生" style="width: 100%">
-              <el-option
-                v-for="student in rosterStudents"
-                :key="student.studentId"
-                :label="student.name"
-                :value="student.studentId"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="交付清单">
-            <div class="item-editor">
-              <div v-for="(item, index) in batchItems" :key="index" class="item-row">
-                <el-input v-model="item.itemCode" placeholder="编码" style="width: 120px" />
-                <el-input v-model="item.itemName" placeholder="名称" style="width: 160px" />
-                <el-select v-model="item.itemType" style="width: 140px">
-                  <el-option label="文本" value="TEXT" />
-                  <el-option label="文件" value="FILE" />
-                  <el-option label="仓库地址" value="REPO_URL" />
-                  <el-option label="分支地址" value="BRANCH_URL" />
-                  <el-option label="链接" value="LINK" />
-                </el-select>
-                <el-checkbox v-model="item.required">必交</el-checkbox>
-                <el-button link type="danger" @click="batchItems.splice(index, 1)">移除</el-button>
-              </div>
-              <el-button link type="primary" @click="batchItems.push({ itemCode: '', itemName: '', itemType: 'TEXT', required: false })">
-                新增交付项
-              </el-button>
-            </div>
-          </el-form-item>
-          <el-form-item label="参考仓库">
-            <el-input v-model="batchForm.referenceRepoUrl" placeholder="老师当次准备的仓库（学生不得直接复用）" />
-          </el-form-item>
-          <el-form-item label="独立完成要求">
-            <el-input v-model="batchForm.independentNote" placeholder="学生须独立完成的部分" />
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" :loading="loading" @click="createAndPublish">创建草稿并发布</el-button>
-          </el-form-item>
-        </el-form>
-
-        <h3>本班批次</h3>
-        <el-table :data="batches" size="small" @row-click="(row: BatchSummary) => selectBatch(row.batchId)">
-          <el-table-column prop="batchNo" label="批次号" width="170" />
-          <el-table-column prop="title" label="标题" />
-          <el-table-column prop="scopeType" label="范围" width="130" />
-          <el-table-column prop="status" label="状态" width="110" />
-          <el-table-column prop="dueAt" label="截止" width="220" />
-          <el-table-column prop="pendingCount" label="待审" width="80" />
-        </el-table>
-
-        <div v-if="selectedBatch" class="block">
-          <h3>批次 {{ selectedBatch.batchNo }} · 接收 {{ selectedBatch.receiverCount }} 人</h3>
-          <el-form label-width="120px">
-            <el-form-item label="修改截止时间">
-              <el-date-picker
-                v-model="dueEdit.dueAt"
-                type="datetime"
-                value-format="YYYY-MM-DDTHH:mm:ssZ"
-                placeholder="新的截止时间"
-              />
-              <el-input v-model="dueEdit.reason" placeholder="修改原因" class="inline-action" />
-              <el-button class="inline-action" @click="saveDue">保存期限</el-button>
-            </el-form-item>
-          </el-form>
-
-          <div class="pending-head">
-            <h4>提交记录</h4>
-            <div class="pending-actions">
-              <el-select v-model="pendingStatus" style="width: 160px" @change="loadPending">
-                <el-option label="待审" value="SUBMITTED" />
-                <el-option label="已退回" value="RETURNED" />
-                <el-option label="已通过" value="PASSED" />
-                <el-option label="全部" value="" />
-              </el-select>
-              <el-button size="small" data-test="refresh-pending" @click="refreshBatchArea">刷新</el-button>
-            </div>
+        <h3 class="sub-title">更正授课记录</h3>
+        <form class="paper-form" @submit.prevent="saveCorrection">
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">实际内容</span>
+              <input v-model="correction.actualContent" placeholder="更正后的实际内容，不改则留空" />
+            </label>
+            <label class="field">
+              <span class="field__label">进度说明</span>
+              <input v-model="correction.progressNote" placeholder="更正后的进度说明，不改则留空" />
+            </label>
           </div>
-          <el-table :data="pending" size="small">
-            <el-table-column prop="studentName" label="学生" width="140" />
-            <el-table-column prop="versionNo" label="版本" width="80" />
-            <el-table-column prop="status" label="状态" width="120" />
-            <el-table-column prop="submittedAt" label="提交时间" width="240" />
-            <el-table-column label="首次" width="80">
-              <template #default="{ row }">{{ row.firstSubmission ? '是' : '否' }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="120">
-              <template #default="{ row }">
-                <el-button size="small" data-test="open-submission" @click="openSubmission(row.submissionId)">
+          <label class="field">
+            <span class="field__label">更正原因</span>
+            <input v-model="correction.reason" placeholder="必填，原值、原因与处理人都会留痕" />
+          </label>
+          <button type="submit" class="btn" :disabled="!correction.reason.trim()">保存更正</button>
+        </form>
+      </section>
+    </template>
+
+    <template v-else>
+      <section class="panel">
+        <h2>发布作业批次</h2>
+        <form class="paper-form" @submit.prevent="createAndPublish">
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">任务标题</span>
+              <input v-model="batchForm.title" placeholder="如：需求文档与个人分支首次提交" />
+            </label>
+            <label class="field">
+              <span class="field__label">截止时间</span>
+              <input v-model="batchForm.dueAt" type="datetime-local" />
+            </label>
+          </div>
+          <label class="field">
+            <span class="field__label">任务说明</span>
+            <textarea v-model="batchForm.taskDescription" rows="2"></textarea>
+          </label>
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">发布范围</span>
+              <select v-model="batchForm.scopeType">
+                <option value="WHOLE_CLASS">全班</option>
+                <option value="SINGLE_STUDENT">单人</option>
+                <option value="PART_SELECTION">部分学生</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field__label">接收名单</span>
+              <select v-model="batchForm.receiverIds" multiple>
+                <option v-for="student in rosterStudents" :key="student.studentId" :value="student.studentId">
+                  {{ student.name }}
+                </option>
+              </select>
+            </label>
+          </div>
+          <div class="field">
+            <span class="field__label">交付清单</span>
+            <div v-for="(item, index) in batchItems" :key="index" class="item-row">
+              <input v-model="item.itemCode" placeholder="编码" />
+              <input v-model="item.itemName" placeholder="名称" />
+              <select v-model="item.itemType">
+                <option value="TEXT">文本</option>
+                <option value="FILE">文件</option>
+                <option value="REPO_URL">仓库地址</option>
+                <option value="BRANCH_URL">分支地址</option>
+                <option value="LINK">链接</option>
+              </select>
+              <label class="check"><input v-model="item.required" type="checkbox" /> 必交</label>
+              <button type="button" class="btn btn--small btn--danger" @click="batchItems.splice(index, 1)">移除</button>
+            </div>
+            <button type="button" class="btn btn--small" @click="batchItems.push({ itemCode: '', itemName: '', itemType: 'TEXT', required: false })">
+              新增交付项
+            </button>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">参考仓库</span>
+              <input v-model="batchForm.referenceRepoUrl" placeholder="老师当次准备的仓库（学生不得直接复用）" />
+            </label>
+            <label class="field">
+              <span class="field__label">独立完成要求</span>
+              <input v-model="batchForm.independentNote" placeholder="学生须独立完成的部分" />
+            </label>
+          </div>
+          <button type="submit" class="btn btn--primary" :disabled="loading">创建草稿并发布</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>本班批次</h2>
+        <table v-if="batches.length > 0" class="data-table">
+          <thead>
+            <tr>
+              <th>批次号</th>
+              <th>标题</th>
+              <th>范围</th>
+              <th>状态</th>
+              <th>截止</th>
+              <th>待审</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in batches" :key="row.batchId" class="clickable" @click="selectBatch(row.batchId)">
+              <td>{{ row.batchNo }}</td>
+              <td>{{ row.title }}</td>
+              <td>{{ row.scopeType }}</td>
+              <td>{{ row.status }}</td>
+              <td>{{ row.dueAt }}</td>
+              <td>{{ row.pendingCount }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else class="empty">本班暂无批次。</p>
+      </section>
+
+      <section v-if="selectedBatch" class="panel">
+        <h2>批次 {{ selectedBatch.batchNo }} · 接收 {{ selectedBatch.receiverCount }} 人</h2>
+        <form class="paper-form" @submit.prevent="saveDue">
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">修改截止时间</span>
+              <input v-model="dueEdit.dueAt" type="datetime-local" />
+            </label>
+            <label class="field">
+              <span class="field__label">修改原因</span>
+              <input v-model="dueEdit.reason" placeholder="修改原因" />
+            </label>
+          </div>
+          <button type="submit" class="btn">保存期限</button>
+        </form>
+
+        <div class="row-between">
+          <h3 class="sub-title">提交记录</h3>
+          <div class="pending-actions">
+            <select v-model="pendingStatus" @change="loadPending">
+              <option value="SUBMITTED">待审</option>
+              <option value="RETURNED">已退回</option>
+              <option value="PASSED">已通过</option>
+              <option value="">全部</option>
+            </select>
+            <button type="button" class="btn btn--ghost" data-test="refresh-pending" @click="refreshBatchArea">刷新</button>
+          </div>
+        </div>
+        <table v-if="pending.length > 0" class="data-table">
+          <thead>
+            <tr>
+              <th>学生</th>
+              <th>版本</th>
+              <th>状态</th>
+              <th>提交时间</th>
+              <th>首次</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in pending" :key="row.submissionId">
+              <td>{{ row.studentName }}</td>
+              <td>V{{ row.versionNo }}</td>
+              <td>{{ row.status }}</td>
+              <td>{{ row.submittedAt }}</td>
+              <td>{{ row.firstSubmission ? '是' : '否' }}</td>
+              <td>
+                <button type="button" class="btn btn--small" data-test="open-submission" @click="openSubmission(row.submissionId)">
                   查看与审核
-                </el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <p v-if="pending.length === 0" class="empty">暂无符合条件的提交</p>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-else class="empty">暂无符合条件的提交</p>
 
-          <div v-if="submissionDetail" class="block" data-test="submission-detail">
-            <h4>
-              {{ submissionDetail.studentName }} · V{{ submissionDetail.versionNo }} ·
-              {{ submissionDetail.status === 'PASSED' ? '已通过' : submissionDetail.status === 'RETURNED' ? '已退回' : '待审核' }}
-            </h4>
-            <p class="empty">提交时间：{{ submissionDetail.submittedAt }}</p>
-            <p v-if="submissionDetail.summary" class="submission-text">说明：{{ submissionDetail.summary }}</p>
-            <p class="empty">
-              仓库：{{ submissionDetail.repoUrl ?? '—' }}　分支：{{ submissionDetail.branchUrl ?? '—' }}
-            </p>
-            <p class="empty">快照：{{ submissionDetail.snapshotSaved ? '已留存' : submissionDetail.snapshotNote }}</p>
+        <div v-if="submissionDetail" class="sub-block" data-test="submission-detail">
+          <h3 class="sub-title">
+            {{ submissionDetail.studentName }} · V{{ submissionDetail.versionNo }} ·
+            {{ submissionDetail.status === 'PASSED' ? '已通过' : submissionDetail.status === 'RETURNED' ? '已退回' : '待审核' }}
+          </h3>
+          <p class="empty">提交时间：{{ submissionDetail.submittedAt }}</p>
+          <p v-if="submissionDetail.summary" class="result-text">说明：{{ submissionDetail.summary }}</p>
+          <p class="empty">
+            仓库：{{ submissionDetail.repoUrl ?? '—' }}　分支：{{ submissionDetail.branchUrl ?? '—' }}
+          </p>
+          <p class="empty">快照：{{ submissionDetail.snapshotSaved ? '已留存' : submissionDetail.snapshotNote }}</p>
 
-            <el-table :data="submissionDetail.items" size="small">
-              <el-table-column prop="itemName" label="交付项" width="160" />
-              <el-table-column label="内容">
-                <template #default="{ row }">
-                  {{ row.textContent ?? row.externalUrl ?? row.fileId ?? '—' }}
-                </template>
-              </el-table-column>
-            </el-table>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>交付项</th>
+                <th>内容</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(item, idx) in submissionDetail.items" :key="item.itemName ?? idx">
+                <td>{{ item.itemName }}</td>
+                <td>{{ item.textContent ?? item.externalUrl ?? item.fileId ?? '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
 
-            <h4>版本与审核历史</h4>
-            <div v-for="version in submissionDetail.versions" :key="version.submissionId" class="version-row">
-              <div class="version-head">
-                <el-button link type="primary" data-test="open-version" @click="openVersion(version.submissionId)">
-                  V{{ version.versionNo }}
-                </el-button>
-                <el-tag size="small" :type="version.status === 'PASSED' ? 'success' : version.status === 'RETURNED' ? 'danger' : 'warning'">
-                  {{ version.status }}
-                </el-tag>
-                <span class="empty">{{ version.submittedAt }}</span>
-              </div>
-              <p v-if="version.reviews.length === 0" class="empty">该版本暂无审核结论</p>
-              <div v-for="review in version.reviews" :key="review.reviewId" class="review-row">
-                <el-tag size="small" :type="review.decision === 'PASSED' ? 'success' : 'danger'">
-                  {{ review.decision === 'PASSED' ? '通过' : '退回' }} · 第 {{ review.roundNo }} 轮
-                </el-tag>
-                <span class="review-text">{{ review.comment }}</span>
-                <span v-if="review.requiredFix" class="empty">需补齐：{{ review.requiredFix }}</span>
-                <span class="empty">{{ review.reviewerName ?? review.reviewerId }} · {{ review.reviewedAt }}</span>
-                <el-tag v-if="review.supersededByReviewId" size="small" type="info">已被改判取代</el-tag>
-              </div>
+          <h3 class="sub-title">版本与审核历史</h3>
+          <div v-for="version in submissionDetail.versions" :key="version.submissionId" class="version-row">
+            <div class="version-head">
+              <button type="button" class="btn btn--small" data-test="open-version" @click="openVersion(version.submissionId)">
+                V{{ version.versionNo }}
+              </button>
+              <span class="tag" :class="version.status === 'PASSED' ? 'tag--ok' : ''">{{ version.status }}</span>
+              <span class="empty">{{ version.submittedAt }}</span>
             </div>
-
-            <h4>下结论（仅作用于 V{{ submissionDetail.versionNo }}）</h4>
-            <el-alert
-              v-if="submissionDetail.latestReview"
-              class="hint"
-              type="warning"
-              :closable="false"
-              title="该版本已有结论，再次提交会作为改判新增一轮，旧结论保留并标记被取代。"
-            />
-            <el-form label-width="110px">
-              <el-form-item label="审核意见">
-                <el-input
-                  v-model="reviewForm.comment"
-                  type="textarea"
-                  :rows="2"
-                  placeholder="写清问题与需改进点；通过时写评语"
-                />
-              </el-form-item>
-              <el-form-item label="需补齐材料">
-                <el-input v-model="reviewForm.requiredFix" data-test="review-required-fix" placeholder="退回时必填" />
-              </el-form-item>
-              <el-form-item>
-                <el-button
-                  type="primary"
-                  :loading="reviewing"
-                  :disabled="!submissionDetail.latestVersion"
-                  data-test="review-pass"
-                  @click="submitReview('PASSED')"
-                >
-                  通过
-                </el-button>
-                <el-button
-                  type="danger"
-                  :loading="reviewing"
-                  :disabled="!submissionDetail.latestVersion"
-                  data-test="review-return"
-                  @click="submitReview('RETURNED')"
-                >
-                  退回并要求补交
-                </el-button>
-              </el-form-item>
-            </el-form>
-            <el-alert
-              v-if="!submissionDetail.latestVersion"
-              class="hint"
-              type="info"
-              :closable="false"
-              title="该版本已被补交版本取代，只能查看，不能再下结论。"
-            />
+            <p v-if="version.reviews.length === 0" class="empty">该版本暂无审核结论</p>
+            <div v-for="review in version.reviews" :key="review.reviewId" class="review-row">
+              <span class="tag" :class="review.decision === 'PASSED' ? 'tag--ok' : 'tag--bad'">
+                {{ review.decision === 'PASSED' ? '通过' : '退回' }} · 第 {{ review.roundNo }} 轮
+              </span>
+              <span class="review-text">{{ review.comment }}</span>
+              <span v-if="review.requiredFix" class="empty">需补齐：{{ review.requiredFix }}</span>
+              <span class="empty">{{ review.reviewerName ?? review.reviewerId }} · {{ review.reviewedAt }}</span>
+              <span v-if="review.supersededByReviewId" class="tag">已被改判取代</span>
+            </div>
           </div>
+
+          <h3 class="sub-title">下结论（仅作用于 V{{ submissionDetail.versionNo }}）</h3>
+          <p v-if="submissionDetail.latestReview" class="banner banner--info" role="status">
+            该版本已有结论，再次提交会作为改判新增一轮，旧结论保留并标记被取代。
+          </p>
+          <form class="paper-form" @submit.prevent="submitReview('PASSED')">
+            <label class="field">
+              <span class="field__label">审核意见</span>
+              <textarea v-model="reviewForm.comment" rows="2" placeholder="写清问题与需改进点；通过时写评语"></textarea>
+            </label>
+            <label class="field">
+              <span class="field__label">需补齐材料</span>
+              <input v-model="reviewForm.requiredFix" data-test="review-required-fix" placeholder="退回时必填" />
+            </label>
+            <div class="actions">
+              <button type="submit" class="btn btn--primary" :disabled="!submissionDetail.latestVersion" data-test="review-pass">
+                通过
+              </button>
+              <button
+                type="button"
+                class="btn btn--danger"
+                :disabled="!submissionDetail.latestVersion"
+                data-test="review-return"
+                @click="submitReview('RETURNED')"
+              >
+                退回并要求补交
+              </button>
+            </div>
+          </form>
+          <p v-if="!submissionDetail.latestVersion" class="banner banner--info" role="status">
+            该版本已被补交版本取代，只能查看，不能再下结论。
+          </p>
         </div>
-      </el-tab-pane>
-    </el-tabs>
-  </section>
+      </section>
+    </template>
+  </div>
 </template>
 
 <style scoped>
-.teaching-page {
-  max-width: 1100px;
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
 }
 
-.page-head {
+.actions {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: flex-end;
+  gap: 10px;
 }
 
-.page-sub {
-  margin: 4px 0 0;
-  color: var(--zx-soft);
-  font-size: 13px;
+.sub-title {
+  margin: 18px 0 10px;
+  font-size: 15px;
 }
 
-.hint {
-  margin: 12px 0;
-}
-
-.form-card {
-  margin-top: 12px;
-}
-
-.inline-action {
-  margin-left: 8px;
-}
-
-.block {
-  margin-top: 24px;
-}
-
-.item-editor {
-  width: 100%;
-}
-
-.item-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.pending-head {
+.row-between {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -787,14 +793,29 @@ onUnmounted(() => {
   gap: 8px;
 }
 
-.empty {
-  color: var(--zx-soft);
+.item-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 13px;
 }
 
-.submission-text {
+.sub-block {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--zx-line);
+}
+
+.result-text {
   white-space: pre-wrap;
-  margin: 4px 0;
 }
 
 .version-row {

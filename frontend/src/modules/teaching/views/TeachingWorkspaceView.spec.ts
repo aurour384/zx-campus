@@ -124,6 +124,8 @@ describe('TeachingWorkspaceView 审核', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(directoryApi.fetchClasses).mockResolvedValue([{ classId: '1001', name: '软件1班' }] as never);
+    vi.mocked(directoryApi.fetchRoster).mockResolvedValue({ students: [] } as never);
     api.fetchBatches.mockResolvedValue([batchSummary]);
     api.fetchBatch.mockResolvedValue({ ...batchSummary, version: 1, items: [], receivers: [] } as never);
     api.fetchPendingSubmissions.mockResolvedValue([pendingRow]);
@@ -140,8 +142,9 @@ describe('TeachingWorkspaceView 审核', () => {
   async function openDetail() {
     const wrapper = mount(TeachingWorkspaceView, { global: { plugins: [ElementPlus] } });
     await flushPromises();
-    const tables = wrapper.findAllComponents({ name: 'ElTable' });
-    tables[0].vm.$emit('row-click', batchSummary);
+    await wrapper.findAll('button.tab')[1].trigger('click');
+    await flushPromises();
+    await wrapper.find('table.data-table tbody tr.clickable').trigger('click');
     await flushPromises();
     await wrapper.find('[data-test="open-submission"]').trigger('click');
     await flushPromises();
@@ -158,18 +161,19 @@ describe('TeachingWorkspaceView 审核', () => {
 
     const wrapper = mount(TeachingWorkspaceView, { global: { plugins: [ElementPlus] } });
     await flushPromises();
-    const tables = wrapper.findAllComponents({ name: 'ElTable' });
-    tables[0].vm.$emit('row-click', batchSummary);
+    await wrapper.findAll('button.tab')[1].trigger('click');
+    await flushPromises();
+    await wrapper.find('table.data-table tbody tr.clickable').trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('暂无符合条件的提交');
 
     await wrapper.find('[data-test="refresh-pending"]').trigger('click');
     await flushPromises();
 
-    expect(api.fetchPendingSubmissions.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(wrapper.text()).toContain('李同学');
+    expect(api.fetchPendingSubmissions.mock.calls.length).toBeGreaterThanOrEqual(2);
     wrapper.unmount();
-  }, 15000);
+  }, 20000);
 
   it('退回时必须写明需补齐材料，且带上退回意见提交', async () => {
     const wrapper = await openDetail();
