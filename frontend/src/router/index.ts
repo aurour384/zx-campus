@@ -82,6 +82,12 @@ const router = createRouter({
           meta: { title: '备课确认' },
         },
         {
+          path: 'teaching/growth-resume',
+          name: 'teaching-growth-resume',
+          component: () => import('@/modules/teaching/views/GrowthResumeView.vue'),
+          meta: { title: '成长履历' },
+        },
+        {
           path: 'platform/accounts',
           name: 'platform-accounts',
           component: () => import('@/modules/platform/views/AccountRoleView.vue'),

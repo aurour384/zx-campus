@@ -30,7 +30,21 @@ public interface AcademicLookupMapper {
     @Select("SELECT COUNT(*) FROM academic_class WHERE id = #{classId} AND status = 'ACTIVE'")
     Long countClass(@Param("classId") Long classId);
 
-    @Select("SELECT course_version_id FROM academic_class WHERE id = #{classId}")
+    /**
+     * 乙侧读取口径：排课/培养计划已生效版本优先，班级绑定版本兜底。
+     * 换版后培养计划写入新版本（如 4002），班级档案仍保留旧版本（如 4001），
+     * 作业发布、课堂记录与进度确认必须与排课读到同一版本。
+     */
+    @Select("""
+            SELECT COALESCE(
+                (SELECT tp.course_version_id
+                 FROM academic_training_plan tp
+                 WHERE tp.class_id = #{classId} AND tp.status = 'ACTIVE'
+                 ORDER BY tp.updated_at DESC, tp.id DESC
+                 LIMIT 1),
+                (SELECT c.course_version_id FROM academic_class c WHERE c.id = #{classId})
+            )
+            """)
     Long findClassCourseVersionId(@Param("classId") Long classId);
 
     @Select("SELECT id FROM academic_student WHERE class_id = #{classId} AND status = 'ACTIVE' ORDER BY student_no")

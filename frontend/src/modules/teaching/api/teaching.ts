@@ -21,6 +21,7 @@ import type {
   LessonPrepCreateRequest,
   LessonPrepReviewView,
   LessonPrepView,
+  GrowthResumeView,
 } from '../types';
 
 export interface BatchItemRequest {
@@ -390,6 +391,20 @@ export async function fetchLearningAssistRecords(
 ): Promise<LearningAssistRecordView[]> {
   const { data } = await http.get<LearningAssistRecordView[]>('/teaching/learning-assistance/records', {
     params: serviceType ? { serviceType } : undefined,
+  });
+  return data;
+}
+
+/** 乙05：本人成长履历（进度与已提交作品并列）。 */
+export async function fetchMyGrowthResume(): Promise<GrowthResumeView> {
+  const { data } = await http.get<GrowthResumeView>('/teaching/growth-records/me');
+  return data;
+}
+
+/** 乙05：教师按班级范围、管理员查看指定学生的成长履历。 */
+export async function fetchGrowthResume(studentId: string): Promise<GrowthResumeView> {
+  const { data } = await http.get<GrowthResumeView>('/teaching/growth-records', {
+    params: { studentId },
   });
   return data;
 }

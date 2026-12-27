@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.zxcampus.common.api.ApiException;
 import com.zxcampus.common.api.MissingItemsException;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
+import com.zxcampus.platform.service.PlatformFileService;
 import com.zxcampus.teaching.dto.MyAssignmentView;
 import com.zxcampus.teaching.dto.PendingSubmissionView;
 import com.zxcampus.teaching.dto.SubmissionReceiptView;
@@ -61,6 +62,7 @@ public class AssignmentSubmissionService {
     private final AssignmentBatchMapper batchMapper;
     private final AcademicLookupMapper academicLookup;
     private final TeachingAccess access;
+    private final PlatformFileService fileService;
 
     public AssignmentSubmissionService(
             SubmissionMapper submissionMapper,
@@ -70,7 +72,8 @@ public class AssignmentSubmissionService {
             BatchReceiverMapper receiverMapper,
             AssignmentBatchMapper batchMapper,
             AcademicLookupMapper academicLookup,
-            TeachingAccess access) {
+            TeachingAccess access,
+            PlatformFileService fileService) {
         this.submissionMapper = submissionMapper;
         this.submissionItemMapper = submissionItemMapper;
         this.reviewMapper = reviewMapper;
@@ -79,6 +82,7 @@ public class AssignmentSubmissionService {
         this.batchMapper = batchMapper;
         this.academicLookup = academicLookup;
         this.access = access;
+        this.fileService = fileService;
     }
 
     /**
@@ -132,6 +136,14 @@ public class AssignmentSubmissionService {
         }
         if (!missingCodes.isEmpty()) {
             throw new MissingItemsException(missingCodes);
+        }
+
+        for (Map.Entry<Long, SubmissionRequest.Item> entry : provided.entrySet()) {
+            BatchItemEntity batchItem = itemById.get(entry.getKey());
+            String fileId = TeachingIds.blankToNull(entry.getValue().fileId());
+            if ("FILE".equals(batchItem.getItemType()) && fileId != null) {
+                fileService.requireOwnedSubmissionFile(principal, fileId, receiver.getClassId());
+            }
         }
 
         String repoUrl = TeachingIds.blankToNull(request.repoUrl());

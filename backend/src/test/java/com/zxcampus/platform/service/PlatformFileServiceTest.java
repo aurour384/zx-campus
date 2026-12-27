@@ -123,6 +123,36 @@ class PlatformFileServiceTest {
     }
 
     @Test
+    void submissionFileMustBeOwnedByUploaderAndBoundToBatchClass() {
+        PlatformUserPrincipal student = principal(3001L, List.of("STUDENT"), "STUDENT");
+        PlatformFileService service = newService(new PlatformFileStorage(tempDir.toString()));
+
+        when(fileMapper.selectById(60L)).thenReturn(fileEntity(60L, 3001L, 1001L, "SUBMISSION"));
+        assertThat(service.requireOwnedSubmissionFile(student, "60", 1001L).getId()).isEqualTo(60L);
+
+        when(fileMapper.selectById(61L)).thenReturn(fileEntity(61L, 3002L, 1001L, "SUBMISSION"));
+        assertThatThrownBy(() -> service.requireOwnedSubmissionFile(student, "61", 1001L))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(403);
+                    assertThat(ex.getCode()).isEqualTo("FILE_NOT_OWNED");
+                });
+
+        when(fileMapper.selectById(62L)).thenReturn(fileEntity(62L, 3001L, 1001L, "LESSON_MATERIAL"));
+        assertThatThrownBy(() -> service.requireOwnedSubmissionFile(student, "62", 1001L))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(400);
+                    assertThat(ex.getCode()).isEqualTo("FILE_PURPOSE_INVALID");
+                });
+
+        when(fileMapper.selectById(63L)).thenReturn(fileEntity(63L, 3001L, 1002L, "SUBMISSION"));
+        assertThatThrownBy(() -> service.requireOwnedSubmissionFile(student, "63", 1001L))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus().value()).isEqualTo(403);
+                    assertThat(ex.getCode()).isEqualTo("FILE_CLASS_MISMATCH");
+                });
+    }
+
+    @Test
     void cleanupBlockedByActiveReference() {
         PlatformUserPrincipal admin = principal(1L, List.of("ADMIN"), "ADMIN");
         PlatformFileEntity file = fileEntity(55L, 2001L, 1001L, "LESSON_MATERIAL");
