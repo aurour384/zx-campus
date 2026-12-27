@@ -8,6 +8,7 @@ function menu(code: string, path: string | null, sortOrder: number): MenuItem {
 
 const ALL_CODES = [
   'academic.directory',
+  'academic.courses',
   'academic.resources',
   'teaching.teacher',
   'teaching.student',

@@ -42,7 +42,7 @@ const ROLE_GROUPS: Record<string, NavGroup[]> = {
   ],
   ADMIN: [
     { key: 'school', label: '师生与班级', codes: ['academic.directory'] },
-    { key: 'planning', label: '教学安排', codes: ['academic.resources'] },
+    { key: 'planning', label: '教学安排', codes: ['academic.courses', 'academic.resources'] },
     {
       key: 'archive',
       label: '教学档案',
