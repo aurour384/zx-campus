@@ -200,7 +200,8 @@ describe('TeachingWorkspaceView 审核', () => {
     const wrapper = await openDetail();
 
     await wrapper.find('textarea[placeholder="写清问题与需改进点；通过时写评语"]').setValue('完成度好');
-    await wrapper.find('[data-test="review-pass"]').trigger('click');
+    const forms = wrapper.findAll('form.paper-form');
+    await forms[forms.length - 1].trigger('submit');
     await flushPromises();
 
     expect(api.reviewSubmission).toHaveBeenCalledWith('100', '9001', {
