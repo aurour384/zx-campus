@@ -52,6 +52,10 @@ class LessonPrepIntegrationTest {
         jdbcTemplate.update("DELETE FROM academic_lesson_review");
         jdbcTemplate.update("DELETE FROM academic_lesson_material");
         jdbcTemplate.update("DELETE FROM academic_lesson_prep");
+        // 同一共享库内其他教学集成测试可能留下提交数据；按外键顺序先清子表，避免删 assignment_batch_item 时被 FK 拒绝。
+        jdbcTemplate.update("DELETE FROM assignment_submission_item");
+        jdbcTemplate.update("DELETE FROM submission_review");
+        jdbcTemplate.update("DELETE FROM assignment_submission ORDER BY version_no DESC");
         jdbcTemplate.update("DELETE FROM assignment_batch_item");
         jdbcTemplate.update("DELETE FROM assignment_batch_receiver");
         jdbcTemplate.update("DELETE FROM assignment_batch");
