@@ -1,0 +1,26 @@
+import { mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import LoginView from './LoginView.vue';
+
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ query: {} }),
+  useRouter: () => ({ replace: vi.fn() }),
+}));
+
+describe('LoginView 演示账号', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+
+  it('点击演示账号直接填入账号与统一密码', async () => {
+    const wrapper = mount(LoginView);
+    await wrapper.find('[data-test="demo-account-teacher"]').trigger('click');
+
+    const inputs = wrapper.findAll('input');
+    expect((inputs[0].element as HTMLInputElement).value).toBe('teacher');
+    expect((inputs[1].element as HTMLInputElement).value).toBe('Zx@12345');
+    expect(wrapper.text()).toContain('演示账号');
+    wrapper.unmount();
+  });
+});
