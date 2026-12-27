@@ -9,3 +9,10 @@
 - `d2-empty-restart.log`：同库二次启动（Flyway up to date）。
 
 说明：日志末尾的 `BUILD FAILURE` 是验证完成后手动终止 `spring-boot:run` 产生的，不是启动失败。每个启动成功的证据是日志中的 `Started ZxCampusApplication` 行。
+
+## D4 丙侧归档
+
+对应 [验证记录_丙_D4收尾_20261225](../验证记录_丙_D4收尾_20261225.md)：
+
+- `d4-c07-realjob-main.log`：丙07 真实岗位 + 真实通义千问在 `main` `e552f69` 复跑 `simulated=false` 的输出（临时开关仅该进程开启）。
+- `setup_course_draft_shared.py`：共用库建 `COURSE_OUTLINE_DRAFT@v1` 技能与 `COURSE_DRAFT` 编排的准备脚本（待共用环境可达后执行，不含凭证）。

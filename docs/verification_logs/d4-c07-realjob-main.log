@@ -1,0 +1,25 @@
+admin login 200 ADMIN
+新建真实岗位 201 2 {"positionId": "2", "title": "丙07真实岗位复跑-Java后端实习生-170126", "source": "校园招聘平台", "duties": "参与教学平台后端接口开发、联调与测试", "skillRequirements": "Java、Spring Boot、MySQL、接口测试、Git", "status": "ENABLED", "updatedAt":...(truncated)
+student login 200 STUDENT
+before records: 4
+job-match status: 200
+{
+ "id": 5,
+ "serviceType": "JOB_MATCH",
+ "positionRef": "2",
+ "jobRequirement": "Java、Spring Boot、MySQL、接口测试、Git",
+ "selectedMaterials": [
+  "课程作品：教学平台后端",
+  "成绩单：Web 全栈实战"
+ ],
+ "simulated": false,
+ "evidenceBasis": "仅使用本次选定材料：课程作品：教学平台后端、成绩单：Web 全栈实战；岗位：丙07真实岗位复跑-Java后端实习生-170126（来源：校园招聘平台）",
+ "evidenceGaps": "与岗位要求相关但未在所选材料中找到佐证的经历不会写成事实；不引用同学作品或整班录屏。",
+ "createdAt": "2026-12-25T17:01:37.1251063"
+}
+resultText head: 基于提供的材料（课程作品：教学平台后端，成绩单：Web 全栈实战）与岗位「Java后端实习生」的要求，以下是匹配点、差距分析及准备建议：
+
+### 1. 匹配点分析
+*   **技术栈重合度高**：
+    *   **Java & Spring Boot**：作为“Web 全栈实战”课程及“教学平台后端”项目的主要开发语言与框架，证明具备基础的 Java 编程能力及 Spring Boot 工程化开发经验。
+    *   **MySQL**：后端项目必然涉及数据存储，通常对应 MySQL 数据库的使用，符合岗位
