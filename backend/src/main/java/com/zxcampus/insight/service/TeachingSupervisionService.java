@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class TeachingSupervisionService {
 
     private static final ZoneId CST = ZoneId.of("Asia/Shanghai");
+
+    /** 甲侧主数据引用口径（甲 12/25 对接说明）：scopeType 推荐 COURSE_VERSION/CLASS/TEACHING_SESSION/TEACHER。 */
+    private static final Set<String> SCOPE_TYPES = Set.of(
+            "COURSE_VERSION", "CLASS", "TEACHING_SESSION", "TEACHER", "COURSE", "STUDENT");
+
+    /** recordType：甲侧主数据 8 类 + 兼容历史取值（LESSON_PLAN 等旧页面/样例数据）。 */
+    private static final Set<String> RECORD_TYPES = Set.of(
+            "COURSE_VERSION", "OUTLINE_ITEM", "TRAINING_PLAN", "LESSON_PREP", "LESSON_MATERIAL",
+            "RESOURCE", "CLASS", "TEACHING_SESSION",
+            "LESSON_PLAN", "TEACHING_RECORD", "SUBMISSION_VERSION", "FEEDBACK", "SESSION_RECORD");
 
     private final TeachingIssueRepository repository;
     private final Clock clock;
@@ -40,11 +51,11 @@ public class TeachingSupervisionService {
     @Transactional
     public TeachingIssueView create(CreateTeachingIssueRequest request) {
         TeachingIssue saved = repository.saveIssue(TeachingIssue.assigned(
-                requireText(request.scopeType(), "scopeType"),
+                requireChoice(request.scopeType(), "scopeType", SCOPE_TYPES),
                 requireText(request.scopeRef(), "scopeRef"),
                 requireText(request.title(), "title"),
                 trimToNull(request.description()),
-                requireText(request.recordType(), "recordType"),
+                requireChoice(request.recordType(), "recordType", RECORD_TYPES),
                 requireText(request.recordRef(), "recordRef"),
                 requireText(request.teacherId(), "teacherId"),
                 requireText(request.requirement(), "requirement"),
@@ -59,7 +70,8 @@ public class TeachingSupervisionService {
         String scopeRefFilter = trimToNull(scopeRef);
         String teacherFilter = trimToNull(teacherId);
         return repository.findAllIssues().stream()
-                .filter(issue -> scopeTypeFilter == null || scopeTypeFilter.equals(issue.scopeType()))
+                // 与 create 的大写归一化对齐，并按忽略大小写兼容历史小写存量数据
+                .filter(issue -> scopeTypeFilter == null || scopeTypeFilter.equalsIgnoreCase(issue.scopeType()))
                 .filter(issue -> scopeRefFilter == null || scopeRefFilter.equals(issue.scopeRef()))
                 .filter(issue -> teacherFilter == null || teacherFilter.equals(issue.teacherId()))
                 .filter(issue -> status == null || status == issue.status())
@@ -157,6 +169,15 @@ public class TeachingSupervisionService {
             throw ApiException.badRequest("VALIDATION_ERROR", field + " 不能为空");
         }
         return value.trim();
+    }
+
+    /** 字典取值校验：统一大写后必须在允许集合内（甲侧主数据引用口径，甲 12/25 对接说明：scopeType 4 类 + 兼容历史取值）。 */
+    private static String requireChoice(String value, String field, Set<String> allowed) {
+        String normalized = requireText(value, field).toUpperCase(Locale.ROOT);
+        if (!allowed.contains(normalized)) {
+            throw ApiException.badRequest("VALIDATION_ERROR", field + " 取值不支持：" + value);
+        }
+        return normalized;
     }
 
     private static String trimToNull(String value) {
