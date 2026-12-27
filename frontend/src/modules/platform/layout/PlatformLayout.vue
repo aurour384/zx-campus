@@ -35,6 +35,10 @@ watch(
     for (const group of navGroups.value) {
       if (group.items.some((item) => item.path === currentPath.value)) {
         expanded.value[group.key] = true;
+      } else if (!(group.key in expanded.value)) {
+        // 首次出现且不包含当前路由的分组默认收起，侧栏保持紧凑；
+        // 只有一个二级页的分组默认展开，方便看到唯一入口。
+        expanded.value[group.key] = group.items.length === 1;
       }
     }
   },
@@ -42,7 +46,7 @@ watch(
 );
 
 function toggleGroup(groupKey: string): void {
-  expanded.value[groupKey] = !expanded.value[groupKey];
+  expanded.value[groupKey] = !(expanded.value[groupKey] ?? true);
 }
 
 function openGroupOrItem(groupKey: string): void {
