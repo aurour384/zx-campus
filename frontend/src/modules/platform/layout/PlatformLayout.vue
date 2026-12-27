@@ -1,386 +1,356 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { SESSION_EXPIRED_EVENT } from '@/api/http';
+import { computed, ref, watch } from 'vue';
+import { RouterView, useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
+import { buildNavGroups, roleLabels } from '../utils/navGroups';
 import { filterAccessibleMenus } from '../utils/menuSearch';
 
-const ROLE_LABELS: Record<string, string> = {
-  ADMIN: '系统管理员',
-  TEACHER: '教师',
-  STUDENT: '学生',
-};
-
 const auth = useAuthStore();
-const route = useRoute();
 const router = useRouter();
-
-const menus = computed(() => (auth.user?.menus ?? []).filter((menu) => menu.path !== null));
-const roleOptions = computed(() => auth.user?.roles ?? []);
-const activeRoleName = computed(() => roleLabel(auth.user?.activeRole ?? ''));
-const switchingRole = ref(false);
+const route = useRoute();
 const searchQuery = ref('');
-const activeResultIndex = ref(-1);
-const searchInput = ref<HTMLInputElement | null>(null);
-const searchResults = computed(() => filterAccessibleMenus(menus.value, searchQuery.value));
-const hasSearchQuery = computed(() => searchQuery.value.trim().length > 0);
-const activeResultId = computed(() => {
-  const active = searchResults.value[activeResultIndex.value];
-  return active ? `menu-search-result-${active.id}` : undefined;
+const expanded = ref<Record<string, boolean>>({});
+
+const roleText = computed(() => roleLabels[auth.user?.activeRole ?? ''] ?? '未分配角色');
+const navGroups = computed(() => buildNavGroups(auth.user?.activeRole, auth.user?.menus ?? []));
+const currentPath = computed(() => route.path);
+
+const visibleGroups = computed(() => {
+  const query = searchQuery.value.trim();
+  if (!query) {
+    return navGroups.value;
+  }
+  return navGroups.value
+    .map((group) => ({ ...group, items: filterAccessibleMenus(group.items, query) }))
+    .filter((group) => group.items.length > 0);
 });
 
+function isCurrent(path: string | null): boolean {
+  return Boolean(path) && path === currentPath.value;
+}
+
 watch(
-  () => auth.user?.activeRole,
+  () => [navGroups.value, currentPath.value] as const,
   () => {
-    searchQuery.value = '';
-    activeResultIndex.value = -1;
+    for (const group of navGroups.value) {
+      if (group.items.some((item) => item.path === currentPath.value)) {
+        expanded.value[group.key] = true;
+      }
+    }
   },
+  { immediate: true },
 );
 
-function resetSearch(): void {
-  searchQuery.value = '';
-  activeResultIndex.value = -1;
+function toggleGroup(groupKey: string): void {
+  expanded.value[groupKey] = !expanded.value[groupKey];
 }
 
-function handleSearchInput(): void {
-  activeResultIndex.value = searchResults.value.length > 0 ? 0 : -1;
-}
-
-function handleSearchKeydown(event: KeyboardEvent): void {
-  if (event.key === 'ArrowDown') {
-    event.preventDefault();
-    if (searchResults.value.length > 0) {
-      activeResultIndex.value = (activeResultIndex.value + 1) % searchResults.value.length;
-    }
-  } else if (event.key === 'ArrowUp') {
-    event.preventDefault();
-    if (searchResults.value.length > 0) {
-      activeResultIndex.value =
-        (activeResultIndex.value - 1 + searchResults.value.length) % searchResults.value.length;
-    }
-  } else if (event.key === 'Enter') {
-    event.preventDefault();
-    const selected = searchResults.value[activeResultIndex.value] ?? searchResults.value[0];
-    if (selected) {
-      openSearchResult(selected);
-    }
-  } else if (event.key === 'Escape') {
-    event.preventDefault();
-    resetSearch();
-    searchInput.value?.focus();
-  }
-}
-
-function openSearchResult(menu: { path: string | null }): void {
-  if (menu.path && menu.path !== route.path) {
-    void router.push(menu.path);
-  }
-  resetSearch();
-}
-
-function roleLabel(code: string): string {
-  return ROLE_LABELS[code] ?? code;
-}
-
-async function handleRoleChange(value: string | number | boolean): Promise<void> {
-  const roleCode = String(value);
-  if (!roleCode || roleCode === auth.user?.activeRole) {
+function openGroupOrItem(groupKey: string): void {
+  const group = navGroups.value.find((item) => item.key === groupKey);
+  if (!group) {
     return;
   }
-  switchingRole.value = true;
-  try {
-    await auth.switchRole(roleCode);
-    await router.replace('/');
-  } finally {
-    switchingRole.value = false;
+  if (group.items.length === 1) {
+    void router.push(group.items[0].path ?? '/');
+    return;
   }
+  toggleGroup(groupKey);
 }
 
-function goMenu(path: string | null): void {
-  if (path && path !== route.path) {
-    void router.push(path);
-  }
+const hasMessages = computed(() => (auth.user?.menus ?? []).some((menu) => menu.code === 'platform.messages'));
+const availableRoles = computed(() => auth.user?.roles ?? []);
+
+function roleName(role: string): string {
+  return roleLabels[role] ?? role;
+}
+
+async function switchRole(roleCode: string): Promise<void> {
+  await auth.switchRole(roleCode);
+  await router.replace('/');
 }
 
 async function logout(): Promise<void> {
   await auth.logout();
-  await router.replace('/login');
+  await router.push('/login');
 }
-
-function handleSessionExpired(): void {
-  auth.reset();
-  void router.replace({ name: 'platform-login', query: { redirect: route.fullPath } });
-}
-
-onMounted(() => window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired));
-onBeforeUnmount(() => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired));
 </script>
 
 <template>
-  <div class="platform-layout">
-    <aside class="platform-nav">
-      <div class="nav-brand">知行课堂</div>
-      <nav class="nav-list" aria-label="主菜单">
-        <button
-          v-for="menu in menus"
-          :key="menu.id"
-          type="button"
-          class="nav-item"
-          :class="{ active: route.path === menu.path }"
-          @click="goMenu(menu.path)"
-        >
-          {{ menu.name }}
-        </button>
-        <p v-if="menus.length === 0" class="nav-empty">当前身份暂无可用菜单</p>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-title">知行课堂</span>
+        <span class="brand-sub">{{ roleText }}</span>
+      </div>
+
+      <nav class="nav">
+        <router-link class="nav-item nav-today" :class="{ 'is-current': isCurrent('/') }" to="/">今日</router-link>
+        <div v-for="group in visibleGroups" :key="group.key" class="nav-group">
+          <button
+            type="button"
+            class="nav-item nav-group-title"
+            :aria-expanded="expanded[group.key] !== false"
+            @click="openGroupOrItem(group.key)"
+          >
+            <span>{{ group.label }}</span>
+            <span class="nav-chevron">{{ expanded[group.key] === false ? '▸' : '▾' }}</span>
+          </button>
+          <div v-if="expanded[group.key] !== false" class="nav-items">
+            <router-link
+              v-for="item in group.items"
+              :key="item.id"
+              class="nav-item nav-sub"
+              :class="{ 'is-current': isCurrent(item.path) }"
+              :to="item.path ?? '/'"
+            >
+              {{ item.name }}
+            </router-link>
+          </div>
+        </div>
       </nav>
     </aside>
 
-    <section class="platform-body">
-      <header class="platform-header">
-        <div class="user-info">
-          <span class="user-name">{{ auth.user?.displayName }}</span>
-          <el-select
-            v-if="roleOptions.length > 1"
-            class="role-switch"
-            size="small"
-            :model-value="auth.user?.activeRole ?? ''"
-            :loading="switchingRole"
-            @change="handleRoleChange"
+    <div class="content">
+      <header class="topbar">
+        <label class="search">
+          <span class="search-label">搜索</span>
+          <input v-model="searchQuery" type="search" placeholder="按名称或功能编码筛选" />
+        </label>
+
+        <router-link v-if="hasMessages" class="message-link" to="/platform/messages">消息</router-link>
+
+        <div v-if="availableRoles.length > 1" class="role-switch">
+          <button
+            v-for="role in availableRoles"
+            :key="role"
+            type="button"
+            :class="{ 'is-active': role === auth.user?.activeRole }"
+            @click="switchRole(role)"
           >
-            <el-option v-for="code in roleOptions" :key="code" :label="roleLabel(code)" :value="code" />
-          </el-select>
-          <span v-else class="user-roles">{{ activeRoleName }}</span>
+            {{ roleName(role) }}
+          </button>
         </div>
-        <div class="header-search" role="search">
-          <input
-            ref="searchInput"
-            v-model="searchQuery"
-            class="search-input"
-            type="search"
-            placeholder="搜索当前身份可访问的菜单或功能"
-            aria-label="搜索当前身份可访问的菜单与功能"
-            role="combobox"
-            aria-controls="menu-search-results"
-            :aria-expanded="hasSearchQuery"
-            :aria-activedescendant="activeResultId"
-            autocomplete="off"
-            @input="handleSearchInput"
-            @keydown="handleSearchKeydown"
-          />
-          <div v-if="hasSearchQuery" class="search-popover">
-            <p class="search-count">{{ searchResults.length }} 项可访问结果</p>
-            <ul id="menu-search-results" class="search-results" role="listbox">
-              <li
-                v-for="(menu, index) in searchResults"
-                :id="`menu-search-result-${menu.id}`"
-                :key="menu.id"
-                role="option"
-                :aria-selected="index === activeResultIndex"
-              >
-                <button
-                  type="button"
-                  class="search-result"
-                  :class="{ active: index === activeResultIndex }"
-                  @click="openSearchResult(menu)"
-                  @mouseenter="activeResultIndex = index"
-                >
-                  <span>{{ menu.name }}</span>
-                  <code>{{ menu.path }}</code>
-                </button>
-              </li>
-              <li v-if="searchResults.length === 0" class="search-empty" role="presentation">
-                没有匹配的菜单或功能
-              </li>
-            </ul>
-          </div>
+
+        <div class="identity">
+          <strong>{{ auth.user?.displayName }}</strong>
+          <span>{{ roleText }}</span>
         </div>
-        <el-button size="small" @click="logout">退出登录</el-button>
+        <button type="button" class="logout" @click="logout">退出</button>
       </header>
-      <main class="platform-main">
+
+      <main class="main">
         <router-view />
       </main>
-    </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.platform-layout {
+.layout {
   display: flex;
-  min-height: 100%;
+  min-height: 100vh;
   background: var(--zx-bg);
+  color: var(--zx-ink);
 }
 
-.platform-nav {
+.sidebar {
   display: flex;
+  flex: 0 0 220px;
   flex-direction: column;
-  width: 220px;
-  flex-shrink: 0;
   background: var(--zx-nav);
-  color: #ffffff;
+  color: #e6edf4;
 }
 
-.nav-brand {
-  height: 56px;
-  padding: 0 20px;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 56px;
-}
-
-.nav-list {
+.brand {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 12px 10px;
+  padding: 20px 20px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.brand-title {
+  font-family: var(--zx-serif);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 2px;
+}
+
+.brand-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: rgba(230, 237, 244, 0.72);
+}
+
+.nav {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 0 20px;
+}
+
+.nav-group {
+  margin-top: 2px;
 }
 
 .nav-item {
-  padding: 10px 12px;
-  border: none;
-  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
   background: transparent;
-  color: #c9d6f2;
-  font: inherit;
+  color: #e6edf4;
+  font-size: 14px;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .nav-item:hover {
-  background: rgb(255 255 255 / 10%);
-  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
 }
 
-.nav-item.active {
-  background: var(--zx-brand);
-  color: #ffffff;
+.nav-today {
+  justify-content: flex-start;
+  font-weight: 600;
+  color: #bcd0e5;
 }
 
-.nav-empty {
-  margin: 8px 4px;
-  font-size: 12px;
-  color: #a3b3d6;
+.nav-group-title {
+  font-weight: 600;
+  letter-spacing: 1px;
 }
 
-.platform-body {
+.nav-chevron {
+  font-size: 11px;
+  color: rgba(230, 237, 244, 0.7);
+}
+
+.nav-group-title[aria-expanded='true'] + .nav-items {
+  animation: fade-in 0.15s ease;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.nav-sub {
+  padding: 7px 14px;
+  border-left: 3px solid transparent;
+  font-size: 13px;
+  color: rgba(230, 237, 244, 0.86);
+}
+
+.nav-sub.is-current {
+  border-left-color: var(--zx-tint);
+  background: rgba(232, 240, 247, 0.14);
+  color: #e8f0f7;
+}
+
+.content {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
 }
 
-.platform-header {
+.topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  height: 56px;
+  gap: 16px;
+  min-height: 56px;
   padding: 0 24px;
   border-bottom: 1px solid var(--zx-line);
   background: var(--zx-paper);
 }
 
-.user-info {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.header-search {
-  position: relative;
-  flex: 1;
-  max-width: 420px;
-  margin: 0 24px;
-}
-
-.search-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 8px 10px;
-  border: 1px solid var(--zx-line);
-  border-radius: 6px;
-  background: var(--zx-paper);
-  color: var(--zx-ink);
-  font: inherit;
-}
-
-.search-input:focus {
-  border-color: var(--zx-brand);
-  outline: 2px solid rgb(64 120 255 / 18%);
-}
-
-.search-popover {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  padding: 6px;
-  border: 1px solid var(--zx-line);
-  border-radius: 8px;
-  background: var(--zx-paper);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
-}
-
-.search-count {
-  margin: 2px 6px 6px;
-  color: var(--zx-soft);
-  font-size: 12px;
-}
-
-.search-results {
-  max-height: 280px;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  list-style: none;
-}
-
-.search-result {
+.search {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  padding: 8px 10px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
+  gap: 8px;
+  flex: 0 1 320px;
+}
+
+.search-label {
+  font-size: 13px;
+  color: var(--zx-soft);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--zx-line);
+  border-radius: 4px;
+  background: var(--zx-paper);
   color: var(--zx-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.search-result:hover,
-.search-result.active {
-  background: rgb(64 120 255 / 10%);
-}
-
-.search-result code {
-  overflow: hidden;
-  color: var(--zx-soft);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.search-empty {
-  padding: 8px 10px;
-  color: var(--zx-soft);
   font-size: 13px;
 }
 
-.user-name {
-  font-weight: 600;
+.message-link {
+  padding: 4px 10px;
+  border: 1px solid var(--zx-line);
+  border-radius: 4px;
+  color: var(--zx-brand);
+  font-size: 13px;
+  text-decoration: none;
 }
 
-.user-roles {
+.role-switch {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.role-switch button {
+  padding: 4px 10px;
+  border: 1px solid var(--zx-line);
+  border-radius: 4px;
+  background: var(--zx-paper);
+  color: var(--zx-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.role-switch button.is-active {
+  border-color: var(--zx-brand);
+  background: var(--zx-tint);
+  color: var(--zx-brand);
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.3;
+}
+
+.identity span {
   font-size: 12px;
   color: var(--zx-soft);
 }
 
-.platform-main {
+.logout {
+  padding: 5px 12px;
+  border: 1px solid var(--zx-line);
+  border-radius: 4px;
+  background: var(--zx-paper);
+  color: var(--zx-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.main {
   flex: 1;
-  padding: 24px;
   overflow: auto;
+  padding: 24px;
+  background: var(--zx-bg);
 }
 </style>

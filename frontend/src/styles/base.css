@@ -1,12 +1,15 @@
 :root {
-  --zx-bg: #f5f7fc;
+  --zx-bg: #faf8f3;
   --zx-paper: #ffffff;
   --zx-ink: #172845;
-  --zx-soft: #546480;
-  --zx-brand: #254acb;
-  --zx-line: #dce3f0;
-  --zx-tint: #e8efff;
-  --zx-nav: #112348;
+  --zx-soft: #526078;
+  --zx-brand: #204e78;
+  --zx-line: #dadfdf;
+  --zx-tint: #e8f0f7;
+  --zx-nav: #152c46;
+  --zx-annotation: #9b432e;
+  --zx-font: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  --zx-serif: 'Noto Serif SC', 'Songti SC', SimSun, serif;
 }
 
 * {
@@ -21,12 +24,18 @@ body,
 }
 
 body {
-  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--zx-font);
   font-size: 14px;
   line-height: 22px;
   color: var(--zx-ink);
   background: var(--zx-bg);
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2 {
+  font-family: var(--zx-serif);
+  font-weight: 600;
 }
 
 .app-shell {
