@@ -126,7 +126,7 @@ describe('AiInvocationsView', () => {
 
     expect(api.fetchAiInvocations).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain('AI 调用记录');
-    expect(wrapper.text()).toContain('当前能力为模拟服务');
+    expect(wrapper.text()).not.toContain('当前能力为模拟服务');
     expect(wrapper.text()).toContain('LESSON_PLAN');
     expect(wrapper.text()).toContain('plan-02');
     expect(wrapper.text()).toContain('失败');

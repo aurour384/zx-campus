@@ -4,7 +4,7 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * 通义千问（DashScope OpenAI 兼容接口）接入配置。默认 enabled=false：丙03–丙07 继续走模拟适配器；
+ * 通义千问（DashScope OpenAI 兼容接口）接入配置。默认 enabled=true：配置了 api-key 时走真实服务，未配置时自动回落模拟适配器；
  * api-key 只通过环境变量注入，不提交到仓库。
  */
 @ConfigurationProperties(prefix = "zx.insight.dashscope")

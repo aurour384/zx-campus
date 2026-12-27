@@ -7,12 +7,15 @@ import com.zxcampus.insight.port.ReceiverRecord;
 import com.zxcampus.insight.port.ReviewRecord;
 import com.zxcampus.insight.port.ReviewRecord.ReviewResult;
 import com.zxcampus.insight.port.SubmissionRecord;
+import com.zxcampus.common.api.ApiException;
+import com.zxcampus.platform.security.PlatformUserPrincipal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
@@ -59,6 +62,27 @@ public class SampleBatchRecordAdapter implements BatchRecordQueryPort {
     @Override
     public Optional<BatchRecord> findBatch(String batchId) {
         return Optional.ofNullable(batches.get(batchId));
+    }
+
+    @Override
+    public List<BatchSummary> listBatches(PlatformUserPrincipal principal) {
+        requireTeacherViewer(principal);
+        return listBatches();
+    }
+
+    @Override
+    public Optional<BatchRecord> findBatch(PlatformUserPrincipal principal, String batchId) {
+        requireTeacherViewer(principal);
+        return findBatch(batchId);
+    }
+
+    private static void requireTeacherViewer(PlatformUserPrincipal principal) {
+        boolean allowed = principal != null && (principal.getRoleCodes().contains("TEACHER")
+                || principal.getRoleCodes().contains("ADMIN"));
+        if (!allowed) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ROLE_NOT_ALLOWED",
+                    "批次统计仅支持教师或管理员账号");
+        }
     }
 
     private static BatchRecord sampleBatch() {
