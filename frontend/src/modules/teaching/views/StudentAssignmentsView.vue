@@ -29,11 +29,11 @@ function statusLabel(status: string | null): string {
   return '未提交';
 }
 
-function statusType(status: string | null): 'success' | 'warning' | 'info' | 'danger' {
-  if (status === 'PASSED') return 'success';
-  if (status === 'SUBMITTED') return 'warning';
-  if (status === 'RETURNED') return 'danger';
-  return 'info';
+function statusTag(status: string | null): string {
+  if (status === 'PASSED') return 'tag--ok';
+  if (status === 'SUBMITTED') return 'tag--warn';
+  if (status === 'RETURNED') return 'tag--alert';
+  return '';
 }
 
 function resetAnswers(assignment: MyAssignmentView): void {
@@ -131,174 +131,173 @@ onMounted(loadAll);
 </script>
 
 <template>
-  <section class="student-page">
-    <header class="page-head">
-      <div>
-        <h2>我的课程与作业</h2>
-        <p class="page-sub">提交后返回版本与待审状态；只记录分支地址时不会声称已留存代码快照。</p>
-      </div>
-      <el-tag :type="progress?.learned ? 'success' : 'info'" size="large">
+  <div class="page">
+    <header class="page__head">
+      <h1 class="page__title">我的课程与作业</h1>
+      <p class="page__lede">
+        提交后返回版本与待审状态；只记录分支地址时不会声称已留存代码快照。
+      </p>
+      <span class="tag" :class="progress?.learned ? 'tag--ok' : ''">
         课程{{ progress?.learned ? '已学' : '未确认已学' }}
-      </el-tag>
+      </span>
     </header>
 
-    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="hint" />
-    <el-alert v-if="notice" :title="notice" type="success" show-icon :closable="false" class="hint" />
+    <div v-if="error" class="banner banner--error" role="alert">{{ error }}</div>
+    <div v-if="notice" class="banner banner--ok" role="status">{{ notice }}</div>
 
-    <h3>待交作业</h3>
-    <el-table :data="assignments" size="small" @row-click="(row: MyAssignmentView) => choose(row.batchId)">
-      <el-table-column prop="batchNo" label="批次号" width="180" />
-      <el-table-column prop="title" label="任务" />
-      <el-table-column prop="dueAt" label="截止时间" width="230" />
-      <el-table-column label="我的状态" width="120">
-        <template #default="{ row }">
-          <el-tag :type="statusType(row.mySubmissionStatus)">{{ statusLabel(row.mySubmissionStatus) }}</el-tag>
-        </template>
-      </el-table-column>
-    </el-table>
-    <p v-if="assignments.length === 0" class="empty">暂无待交作业</p>
+    <section class="panel">
+      <h2>待交作业</h2>
+      <table v-if="assignments.length > 0" class="data-table">
+        <thead>
+          <tr>
+            <th>批次号</th>
+            <th>任务</th>
+            <th>截止时间</th>
+            <th>我的状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in assignments" :key="row.batchId" class="clickable" @click="choose(row.batchId)">
+            <td class="mono">{{ row.batchNo }}</td>
+            <td>{{ row.title }}</td>
+            <td class="mono">{{ row.dueAt }}</td>
+            <td><span class="tag" :class="statusTag(row.mySubmissionStatus)">{{ statusLabel(row.mySubmissionStatus) }}</span></td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="empty">暂无待交作业。</p>
+    </section>
 
-    <div v-if="selected" class="block">
-      <h3>{{ selected.title }}</h3>
+    <section v-if="selected" class="panel">
+      <div class="panel__head">
+        <h2>{{ selected.title }}</h2>
+        <span class="tag" :class="statusTag(selected.mySubmissionStatus)">{{ statusLabel(selected.mySubmissionStatus) }}</span>
+      </div>
       <p class="task">{{ selected.taskDescription }}</p>
 
-      <el-alert
-        class="hint"
-        type="info"
-        :closable="false"
-        title="代码项目使用老师提供的仓库，学生在个人分支开发并提交分支地址；平台只记录地址，不声称留存当时的代码快照。"
-      />
+      <p class="note">
+        代码项目使用老师提供的仓库，学生在个人分支开发并提交分支地址；平台只记录地址，不声称留存当时的代码快照。
+      </p>
 
-      <el-alert
-        v-if="selected.reviewDecision === 'RETURNED'"
-        class="hint"
-        type="error"
-        :closable="false"
-        data-test="returned-review"
-        :title="`老师已退回：${selected.reviewComment ?? ''}`"
-      />
+      <div v-if="selected.reviewDecision === 'RETURNED'" class="banner banner--error" data-test="returned-review">
+        老师已退回：{{ selected.reviewComment ?? '' }}
+      </div>
       <p v-if="selected.reviewRequiredFix" class="empty" data-test="required-fix">
         需补齐：{{ selected.reviewRequiredFix }}
       </p>
-      <el-alert
-        v-if="selected.reviewDecision === 'PASSED'"
-        class="hint"
-        type="success"
-        :closable="false"
-        title="该批次已通过，无需再提交；下方仍可回看历史版本与审核意见。"
-      />
-
-      <el-form label-width="120px">
-        <el-form-item label="提交说明">
-          <el-input v-model="form.summary" type="textarea" :rows="2" placeholder="本次完成情况，可空" />
-        </el-form-item>
-        <el-form-item label="个人仓库">
-          <el-input v-model="form.repoUrl" placeholder="https://github.com/... 不能与老师参考仓库相同" />
-        </el-form-item>
-        <el-form-item label="个人分支">
-          <el-input v-model="form.branchUrl" placeholder="https://github.com/.../tree/feat/student-3001" />
-        </el-form-item>
-      </el-form>
-
-      <h4>交付清单</h4>
-      <div v-for="item in selected.items" :key="item.batchItemId" class="item-block">
-        <div class="item-title">
-          <span>{{ item.itemName }}（{{ item.itemCode }}）</span>
-          <el-tag :type="item.required ? 'danger' : 'info'" size="small">
-            {{ item.required ? '必交' : '选交' }}
-          </el-tag>
-        </div>
-        <el-input
-          v-if="item.itemType === 'TEXT'"
-          v-model="answers[item.batchItemId].textContent"
-          type="textarea"
-          :rows="3"
-          placeholder="填写文本内容"
-        />
-        <el-input
-          v-else-if="item.itemType === 'FILE'"
-          v-model="answers[item.batchItemId].fileId"
-          placeholder="丁05 文件编号（字符串，如 1001）；文件上传接入前仅按编号登记"
-        />
-        <el-input
-          v-else
-          v-model="answers[item.batchItemId].externalUrl"
-          placeholder="https:// 链接或仓库/分支地址"
-        />
+      <div v-if="selected.reviewDecision === 'PASSED'" class="banner banner--ok">
+        该批次已通过，无需再提交；下方仍可回看历史版本与审核意见。
       </div>
 
-      <el-button type="primary" :loading="submitting" data-test="submit-assignment" @click="submit">
-        {{ selected.canResubmit ? `补交第 ${(selected.myVersionNo ?? 0) + 1} 版` : '提交作业' }}
-      </el-button>
+      <form class="paper-form" @submit.prevent="submit">
+        <label class="field">
+          <span class="field__label">提交说明</span>
+          <textarea v-model="form.summary" rows="2" placeholder="本次完成情况，可空"></textarea>
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span class="field__label">个人仓库</span>
+            <input v-model="form.repoUrl" placeholder="https://github.com/…（不能与老师参考仓库相同）" />
+          </label>
+          <label class="field">
+            <span class="field__label">个人分支</span>
+            <input v-model="form.branchUrl" placeholder="https://github.com/…/tree/feat/student-3001" />
+          </label>
+        </div>
+
+        <h3 class="sub-title">交付清单</h3>
+        <div v-for="item in selected.items" :key="item.batchItemId" class="item-block">
+          <div class="item-title">
+            <span>{{ item.itemName }}（{{ item.itemCode }}）</span>
+            <span class="tag" :class="item.required ? 'tag--alert' : ''">{{ item.required ? '必交' : '选交' }}</span>
+          </div>
+          <textarea
+            v-if="item.itemType === 'TEXT'"
+            v-model="answers[item.batchItemId].textContent"
+            rows="3"
+            placeholder="填写文本内容"
+          ></textarea>
+          <input
+            v-else-if="item.itemType === 'FILE'"
+            v-model="answers[item.batchItemId].fileId"
+            placeholder="文件编号（字符串，如 1001）；文件上传接入前仅按编号登记"
+          />
+          <input
+            v-else
+            v-model="answers[item.batchItemId].externalUrl"
+            placeholder="https:// 链接或仓库/分支地址"
+          />
+        </div>
+
+        <button type="submit" class="btn btn--primary" :disabled="submitting" data-test="submit-assignment">
+          {{ selected.canResubmit ? `补交第 ${(selected.myVersionNo ?? 0) + 1} 版` : '提交作业' }}
+        </button>
+      </form>
 
       <div v-if="detail" class="block" data-test="version-history">
-        <h4>版本与审核意见</h4>
+        <h3 class="sub-title">版本与审核意见</h3>
         <div v-for="version in detail.versions" :key="version.submissionId" class="version-row">
           <div class="version-head">
-            <el-tag
-              size="small"
-              :type="version.status === 'PASSED' ? 'success' : version.status === 'RETURNED' ? 'danger' : 'warning'"
-            >
-              V{{ version.versionNo }} · {{ statusLabel(version.status) }}
-            </el-tag>
+            <span class="tag" :class="statusTag(version.status)">V{{ version.versionNo }} · {{ statusLabel(version.status) }}</span>
             <span class="empty">{{ version.submittedAt }}</span>
           </div>
-          <p v-if="version.reviews.length === 0" class="empty">该版本暂无审核结论</p>
+          <p v-if="version.reviews.length === 0" class="empty">该版本暂无审核结论。</p>
           <div v-for="review in version.reviews" :key="review.reviewId" class="review-row">
-            <el-tag size="small" :type="review.decision === 'PASSED' ? 'success' : 'danger'">
+            <span class="tag" :class="review.decision === 'PASSED' ? 'tag--ok' : 'tag--alert'">
               {{ review.decision === 'PASSED' ? '通过' : '退回' }} · 第 {{ review.roundNo }} 轮
-            </el-tag>
+            </span>
             <span class="review-text">{{ review.comment }}</span>
             <span v-if="review.requiredFix" class="empty">需补齐：{{ review.requiredFix }}</span>
             <span class="empty">{{ review.reviewerName ?? review.reviewerId }} · {{ review.reviewedAt }}</span>
-            <el-tag v-if="review.supersededByReviewId" size="small" type="info">已被改判取代</el-tag>
+            <span v-if="review.supersededByReviewId" class="tag">已被改判取代</span>
           </div>
         </div>
       </div>
 
       <div v-if="receipt" class="receipt">
-        <h4>提交回执</h4>
+        <h3 class="sub-title">提交回执</h3>
         <p>提交编号：{{ receipt.submissionId }} · 版本：V{{ receipt.versionNo }} · 状态：{{ statusLabel(receipt.status) }}</p>
         <p>提交时间：{{ receipt.submittedAt }}</p>
         <p>快照：{{ receipt.snapshotSaved ? '已留存' : receipt.snapshotNote }}</p>
       </div>
-    </div>
-  </section>
+    </section>
+  </div>
 </template>
 
 <style scoped>
-.student-page {
-  max-width: 1000px;
+.sub-title {
+  margin: 18px 0 10px;
+  font-size: 15px;
 }
 
-.page-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.page-sub {
-  margin: 4px 0 0;
+.note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--zx-brand);
+  background: var(--zx-tint);
   color: var(--zx-soft);
   font-size: 13px;
 }
 
-.hint {
-  margin: 12px 0;
-}
-
-.block {
-  margin-top: 24px;
-}
-
 .task {
+  margin: 0 0 12px;
   color: var(--zx-soft);
   white-space: pre-wrap;
 }
 
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
 .item-block {
   margin-bottom: 12px;
+}
+
+.item-block textarea,
+.item-block input {
+  width: 100%;
 }
 
 .item-title {
@@ -313,13 +312,8 @@ onMounted(loadAll);
   margin-top: 16px;
   padding: 12px 16px;
   border: 1px solid var(--zx-line);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--zx-paper);
-  font-size: 13px;
-}
-
-.empty {
-  color: var(--zx-soft);
   font-size: 13px;
 }
 
@@ -344,5 +338,9 @@ onMounted(loadAll);
 
 .review-text {
   font-size: 13px;
+}
+
+.clickable {
+  cursor: pointer;
 }
 </style>
