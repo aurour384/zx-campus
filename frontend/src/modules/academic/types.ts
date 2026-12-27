@@ -317,3 +317,23 @@ export interface ResourceDeliveryView {
   status: string;
   deliveredAt: string | null;
 }
+
+/** 甲07 课程草案：AI 生成后的人工核对入稿。 */
+export interface CourseDraftItemView {
+  level: OutlineLevel;
+  name: string;
+  parentIndex: number | null;
+  sortOrder: number;
+}
+
+export interface CourseDraftView {
+  courseVersionId: string;
+  draftId: string;
+  items: CourseDraftItemView[];
+}
+
+export interface CourseDraftReviewView {
+  draftId: string;
+  reviewed: boolean;
+  status: string;
+}

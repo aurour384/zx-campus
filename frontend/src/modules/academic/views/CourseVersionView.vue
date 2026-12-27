@@ -2,16 +2,22 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import {
   addOutlineItem,
+  compareCourseVersions,
   createCourseVersion,
   exportOutlineItems,
   fetchCourseVersions,
   fetchOutlineItems,
   fetchPublication,
+  generateCourseDraft,
   importOutlineItems,
   publishCourseVersion,
+  reviewCourseDraft,
+  reviseCourseVersion,
 } from '../api/course';
 import type {
   CoursePublicationView,
+  CourseDraftView,
+  CourseVersionCompareView,
   CourseVersionView,
   OutlineItemView,
   OutlineLevel,
@@ -29,6 +35,11 @@ const versions = ref<CourseVersionView[]>([]);
 const items = ref<OutlineItemView[]>([]);
 const selectedVersionId = ref('');
 const publication = ref<CoursePublicationView | null>(null);
+const compareTargetId = ref('');
+const comparing = ref(false);
+const compareResult = ref<CourseVersionCompareView | null>(null);
+const draftResult = ref<CourseDraftView | null>(null);
+const draftBusy = ref(false);
 
 const loading = ref(false);
 const submitting = ref(false);
@@ -49,6 +60,12 @@ const itemForm = reactive({
 
 const selectedVersion = computed(() =>
   versions.value.find(item => item.courseVersionId === selectedVersionId.value) ?? null,
+);
+const compareTargets = computed(() =>
+  versions.value.filter(version => version.courseVersionId !== selectedVersionId.value),
+);
+const compareChanges = computed(() =>
+  (compareResult.value?.changes ?? []).filter(entry => entry.changeType !== 'UNCHANGED'),
 );
 const levelIndex = computed(() => LEVELS.indexOf(itemForm.level));
 const parentOptions = computed(() => {
@@ -194,6 +211,65 @@ async function publish(): Promise<void> {
   }
 }
 
+async function onRevise(): Promise<void> {
+  if (!selectedVersion.value) return;
+  submitting.value = true;
+  formError.value = '';
+  notice.value = '';
+  try {
+    const created = await reviseCourseVersion(selectedVersion.value.courseVersionId);
+    notice.value = `已生成修订稿：${created.name}（${created.versionCode}），旧班仍按原版本查看`;
+    selectedVersionId.value = created.courseVersionId;
+    await loadAll();
+  } catch (err) {
+    formError.value = messageOf(err);
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function onCompare(): Promise<void> {
+  if (!selectedVersionId.value || !compareTargetId.value) return;
+  comparing.value = true;
+  formError.value = '';
+  try {
+    compareResult.value = await compareCourseVersions(selectedVersionId.value, compareTargetId.value);
+  } catch (err) {
+    formError.value = messageOf(err);
+  } finally {
+    comparing.value = false;
+  }
+}
+
+async function onGenerateDraft(): Promise<void> {
+  if (!selectedVersionId.value) return;
+  draftBusy.value = true;
+  formError.value = '';
+  try {
+    draftResult.value = await generateCourseDraft(selectedVersionId.value);
+    notice.value = `已生成草案 ${draftResult.value.items.length} 条，人工核对后才可入稿`;
+  } catch (err) {
+    formError.value = messageOf(err);
+  } finally {
+    draftBusy.value = false;
+  }
+}
+
+async function onReviewDraft(): Promise<void> {
+  if (!selectedVersionId.value) return;
+  draftBusy.value = true;
+  try {
+    const result = await reviewCourseDraft(selectedVersionId.value, true);
+    notice.value = `草案已核对入稿（${result.status}），可整稿发布`;
+    draftResult.value = null;
+    await loadAll();
+  } catch (err) {
+    formError.value = messageOf(err);
+  } finally {
+    draftBusy.value = false;
+  }
+}
+
 async function onImportFile(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -302,6 +378,81 @@ onMounted(loadAll);
       <div v-if="publication" class="summary" data-test="publication-summary">
         阶段 {{ publication.stageCount }} ｜ 专题 {{ publication.topicCount }} ｜ 章节 {{ publication.chapterCount }}
         ｜ 课题 {{ publication.lessonCount }} ｜ 累计标准课时 {{ publication.totalHours }}
+      </div>
+      <div class="tools">
+        <button
+          v-if="selectedVersion && selectedVersion.status === 'PUBLISHED'"
+          type="button"
+          :disabled="submitting"
+          data-test="revise-version"
+          @click="onRevise"
+        >
+          生成修订稿（换版）
+        </button>
+        <button
+          v-if="isDraft"
+          type="button"
+          :disabled="draftBusy"
+          data-test="generate-draft"
+          @click="onGenerateDraft"
+        >
+          AI 生成草案
+        </button>
+        <label v-if="selectedVersionId" class="inline-field">
+          对比版本
+          <select v-model="compareTargetId" data-test="compare-target">
+            <option value="">请选择</option>
+            <option v-for="version in compareTargets" :key="version.courseVersionId" :value="version.courseVersionId">
+              {{ version.versionCode }} · {{ version.name }}
+            </option>
+          </select>
+        </label>
+        <button
+          v-if="selectedVersionId"
+          type="button"
+          :disabled="comparing || !compareTargetId"
+          data-test="compare-versions"
+          @click="onCompare"
+        >
+          版本对比
+        </button>
+      </div>
+      <div v-if="compareResult" class="summary" data-test="compare-summary">
+        {{ compareResult.base.versionCode }} → {{ compareResult.target.versionCode }}：
+        新增 {{ compareResult.counts.added }} ｜ 移除 {{ compareResult.counts.removed }} ｜ 修改
+        {{ compareResult.counts.modified }} ｜ 移动 {{ compareResult.counts.moved }} ｜ 课时差
+        {{ compareResult.hoursDelta > 0 ? `+${compareResult.hoursDelta}` : compareResult.hoursDelta }}
+      </div>
+      <table v-if="compareChanges.length" class="data-table" data-test="compare-changes">
+        <thead>
+          <tr>
+            <th>差异</th>
+            <th>层级</th>
+            <th>名称</th>
+            <th>字段变化</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="entry in compareChanges" :key="`${entry.changeType}:${entry.path}`">
+            <td>{{ entry.changeType }}</td>
+            <td>{{ LEVEL_LABELS[entry.level] }}</td>
+            <td>{{ entry.name }}</td>
+            <td>
+              {{ entry.changedFields.map(field => `${field.field}: ${field.baseValue ?? '-'} → ${field.targetValue ?? '-'}`).join('；') || '-' }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div v-if="draftResult" class="summary" data-test="draft-result">
+        <strong>AI 草案 {{ draftResult.items.length }} 条（未入稿）：</strong>
+        <ul class="plain-list">
+          <li v-for="(item, index) in draftResult.items" :key="index">
+            {{ LEVEL_LABELS[item.level] }}：{{ item.name }}
+          </li>
+        </ul>
+        <button type="button" :disabled="draftBusy" data-test="review-draft" @click="onReviewDraft">
+          人工核对后入稿
+        </button>
       </div>
     </section>
 
@@ -508,5 +659,10 @@ button:disabled {
   padding: 8px 10px;
   border-bottom: 1px solid var(--zx-line);
   text-align: left;
+}
+
+.plain-list {
+  margin: 8px 0;
+  padding-left: 20px;
 }
 </style>

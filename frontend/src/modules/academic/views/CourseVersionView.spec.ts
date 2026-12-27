@@ -12,6 +12,10 @@ vi.mock('../api/course', () => ({
   exportOutlineItems: vi.fn(),
   publishCourseVersion: vi.fn(),
   fetchPublication: vi.fn(),
+  reviseCourseVersion: vi.fn(),
+  compareCourseVersions: vi.fn(),
+  generateCourseDraft: vi.fn(),
+  reviewCourseDraft: vi.fn(),
 }));
 
 const api = vi.mocked(courseApi);
@@ -194,5 +198,72 @@ describe('CourseVersionView', () => {
       rows: [{ level: 'LESSON', name: '课题一', standardHours: 4, owner: '张三' }],
     });
     expect(wrapper.find('[role="status"]').text()).toContain('新增 1 项，跳过同名 1 项');
+  });
+
+  it('revises a published version into a draft', async () => {
+    api.reviseCourseVersion.mockResolvedValue({
+      courseVersionId: '4003',
+      versionCode: 'V2-r1',
+      name: '第二版修订',
+      status: 'DRAFT',
+      sourceCourseVersionId: '4002',
+      sourceVersionCode: 'V2',
+      copiedItems: 2,
+      items: [stage, lesson],
+      createdAt: '2026-12-24T00:00:00',
+    });
+    const wrapper = mount(CourseVersionView);
+    await flushPromises();
+
+    await wrapper.find('[data-test="version-select"]').setValue('4002');
+    await flushPromises();
+    await wrapper.find('[data-test="revise-version"]').trigger('click');
+    await flushPromises();
+
+    expect(api.reviseCourseVersion).toHaveBeenCalledWith('4002');
+    expect(wrapper.find('[role="status"]').text()).toContain('已生成修订稿');
+  });
+
+  it('compares two versions and lists changed entries', async () => {
+    api.compareCourseVersions.mockResolvedValue({
+      base: { courseVersionId: '4001', versionCode: 'V1', name: '第一版', status: 'PUBLISHED', publishedAt: null },
+      target: { courseVersionId: '4002', versionCode: 'V2', name: '第二版', status: 'PUBLISHED', publishedAt: null },
+      baseSummary: { stageCount: 1, topicCount: 0, chapterCount: 0, lessonCount: 1, totalHours: 6 },
+      targetSummary: { stageCount: 1, topicCount: 0, chapterCount: 0, lessonCount: 1, totalHours: 8 },
+      hoursDelta: 2,
+      counts: { added: 0, removed: 0, moved: 0, modified: 1, unchanged: 1 },
+      changes: [
+        {
+          changeType: 'MODIFIED',
+          level: 'LESSON',
+          name: '课题一',
+          path: '阶段一/课题一',
+          basePath: '阶段一/课题一',
+          targetPath: '阶段一/课题一',
+          changedFields: [{ field: 'standardHours', baseValue: '6', targetValue: '8' }],
+        },
+        {
+          changeType: 'UNCHANGED',
+          level: 'STAGE',
+          name: '阶段一',
+          path: '阶段一',
+          basePath: '阶段一',
+          targetPath: '阶段一',
+          changedFields: [],
+        },
+      ],
+    });
+    const wrapper = mount(CourseVersionView);
+    await flushPromises();
+
+    await wrapper.find('[data-test="compare-target"]').setValue('4002');
+    await wrapper.find('[data-test="compare-versions"]').trigger('click');
+    await flushPromises();
+
+    expect(api.compareCourseVersions).toHaveBeenCalledWith('4001', '4002');
+    expect(wrapper.find('[data-test="compare-summary"]').text()).toContain('课时差 2');
+    const rows = wrapper.findAll('[data-test="compare-changes"] tbody tr');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].text()).toContain('MODIFIED');
   });
 });
