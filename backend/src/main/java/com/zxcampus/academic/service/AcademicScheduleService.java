@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.zxcampus.academic.dto.SessionRequest;
 import com.zxcampus.academic.dto.SessionRescheduleRequest;
 import com.zxcampus.academic.dto.SessionView;
+import com.zxcampus.academic.dto.RescheduleRecordView;
 import com.zxcampus.academic.dto.TeacherAssignmentRequest;
 import com.zxcampus.academic.dto.TeacherAssignmentView;
 import com.zxcampus.academic.dto.TrainingPlanRequest;
@@ -12,6 +13,7 @@ import com.zxcampus.academic.entity.ClassEntity;
 import com.zxcampus.academic.entity.CourseOutlineItemEntity;
 import com.zxcampus.academic.entity.CourseVersionEntity;
 import com.zxcampus.academic.entity.SessionEntity;
+import com.zxcampus.academic.entity.SessionRescheduleEntity;
 import com.zxcampus.academic.entity.TeacherEntity;
 import com.zxcampus.academic.entity.TeachingAssignmentEntity;
 import com.zxcampus.academic.entity.TrainingPlanEntity;
@@ -19,6 +21,7 @@ import com.zxcampus.academic.mapper.ClassMapper;
 import com.zxcampus.academic.mapper.CourseOutlineItemMapper;
 import com.zxcampus.academic.mapper.CourseVersionMapper;
 import com.zxcampus.academic.mapper.SessionMapper;
+import com.zxcampus.academic.mapper.SessionRescheduleMapper;
 import com.zxcampus.academic.mapper.TeacherMapper;
 import com.zxcampus.academic.mapper.TeachingAssignmentMapper;
 import com.zxcampus.academic.mapper.TrainingPlanMapper;
@@ -40,6 +43,7 @@ public class AcademicScheduleService {
     private final TrainingPlanMapper planMapper;
     private final TeachingAssignmentMapper assignmentMapper;
     private final SessionMapper sessionMapper;
+    private final SessionRescheduleMapper sessionRescheduleMapper;
     private final CourseVersionMapper versionMapper;
     private final CourseOutlineItemMapper itemMapper;
     private final ClassMapper classMapper;
@@ -49,6 +53,7 @@ public class AcademicScheduleService {
             TrainingPlanMapper planMapper,
             TeachingAssignmentMapper assignmentMapper,
             SessionMapper sessionMapper,
+            SessionRescheduleMapper sessionRescheduleMapper,
             CourseVersionMapper versionMapper,
             CourseOutlineItemMapper itemMapper,
             ClassMapper classMapper,
@@ -56,6 +61,7 @@ public class AcademicScheduleService {
         this.planMapper = planMapper;
         this.assignmentMapper = assignmentMapper;
         this.sessionMapper = sessionMapper;
+        this.sessionRescheduleMapper = sessionRescheduleMapper;
         this.versionMapper = versionMapper;
         this.itemMapper = itemMapper;
         this.classMapper = classMapper;
@@ -245,7 +251,7 @@ public class AcademicScheduleService {
     }
 
     @Transactional
-    public SessionView rescheduleSession(String sessionId, SessionRescheduleRequest request) {
+    public SessionView rescheduleSession(String sessionId, SessionRescheduleRequest request, String operator) {
         validateTimeRange(request.startTime(), request.endTime());
         lockScheduleWrite();
         SessionEntity entity = requireSession(parseId(sessionId, "sessionId"));
@@ -255,6 +261,22 @@ public class AcademicScheduleService {
         String classroom = request.classroom().trim();
         ensureNoConflict(entity.getClassId(), entity.getTeacherId(), classroom, request.sessionDate(),
                 request.startTime(), request.endTime(), entity.getId());
+        // 甲04：先按原时间留痕（旧值+新值+原因+操作人），再更新当前场次；历史只增不改。
+        SessionRescheduleEntity record = new SessionRescheduleEntity();
+        record.setSessionId(entity.getId());
+        record.setClassId(entity.getClassId());
+        record.setOldSessionDate(entity.getSessionDate());
+        record.setOldStartTime(entity.getStartTime());
+        record.setOldEndTime(entity.getEndTime());
+        record.setOldClassroom(entity.getClassroom() == null ? "" : entity.getClassroom());
+        record.setNewSessionDate(request.sessionDate());
+        record.setNewStartTime(request.startTime());
+        record.setNewEndTime(request.endTime());
+        record.setNewClassroom(classroom);
+        record.setReason(request.reason().trim());
+        record.setOperator(operator == null ? "" : operator);
+        record.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+        sessionRescheduleMapper.insert(record);
         entity.setClassroom(classroom);
         entity.setSessionDate(request.sessionDate());
         entity.setStartTime(request.startTime());
@@ -262,6 +284,18 @@ public class AcademicScheduleService {
         entity.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
         sessionMapper.updateById(entity);
         return toSessionView(entity);
+    }
+
+    /** 甲04：按场次倒序返回改期留痕（旧时间、原因、操作人），供「调课记录」与审计追溯。 */
+    public List<RescheduleRecordView> listSessionReschedules(String sessionId) {
+        Long sessionPk = parseId(sessionId, "sessionId");
+        requireSession(sessionPk);
+        return sessionRescheduleMapper.selectList(Wrappers.lambdaQuery(SessionRescheduleEntity.class)
+                        .eq(SessionRescheduleEntity::getSessionId, sessionPk)
+                        .orderByDesc(SessionRescheduleEntity::getId))
+                .stream()
+                .map(AcademicScheduleService::toRescheduleView)
+                .toList();
     }
 
     @Transactional
@@ -416,5 +450,22 @@ public class AcademicScheduleService {
                 String.valueOf(entity.getClassId()), String.valueOf(entity.getTeacherId()),
                 String.valueOf(entity.getOutlineItemId()), entity.getClassroom(),
                 entity.getSessionDate(), entity.getStartTime(), entity.getEndTime(), entity.getStatus());
+    }
+
+    private static RescheduleRecordView toRescheduleView(SessionRescheduleEntity entity) {
+        return new RescheduleRecordView(
+                String.valueOf(entity.getId()),
+                String.valueOf(entity.getSessionId()),
+                entity.getOldSessionDate(),
+                entity.getOldStartTime(),
+                entity.getOldEndTime(),
+                entity.getOldClassroom(),
+                entity.getNewSessionDate(),
+                entity.getNewStartTime(),
+                entity.getNewEndTime(),
+                entity.getNewClassroom(),
+                entity.getReason(),
+                entity.getOperator(),
+                entity.getCreatedAt());
     }
 }

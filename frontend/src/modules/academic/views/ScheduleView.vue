@@ -8,6 +8,7 @@ import {
   createSession,
   createTrainingPlan,
   fetchAssignments,
+  fetchSessionReschedules,
   fetchSessions,
   fetchTrainingPlans,
   rescheduleSession,
@@ -16,6 +17,7 @@ import type {
   ClassView,
   CourseVersionView,
   OutlineItemView,
+  RescheduleRecordView,
   SessionView,
   TeacherAssignmentView,
   TeacherView,
@@ -30,6 +32,8 @@ const sessions = ref<SessionView[]>([]);
 const assignments = ref<TeacherAssignmentView[]>([]);
 const outlineItems = ref<OutlineItemView[]>([]);
 const selectedPlanId = ref('');
+const historyFor = ref<SessionView | null>(null);
+const historyList = ref<RescheduleRecordView[]>([]);
 
 const loading = ref(false);
 const submitting = ref(false);
@@ -47,7 +51,7 @@ const sessionForm = reactive({
   startTime: '09:00',
   endTime: '10:00',
 });
-const rescheduleTargets = reactive<Record<string, { classroom: string; sessionDate: string; startTime: string; endTime: string }>>({});
+const rescheduleTargets = reactive<Record<string, { classroom: string; sessionDate: string; startTime: string; endTime: string; reason: string }>>({});
 
 const selectedPlan = computed(() =>
   plans.value.find(item => item.trainingPlanId === selectedPlanId.value) ?? null,
@@ -99,6 +103,7 @@ async function loadAll(): Promise<void> {
           sessionDate: session.sessionDate,
           startTime: session.startTime,
           endTime: session.endTime,
+          reason: '',
         };
       }
     }
@@ -210,8 +215,9 @@ async function submitSession(): Promise<void> {
 
 async function changeSession(session: SessionView): Promise<void> {
   const target = rescheduleTargets[session.sessionId];
-  if (!target || !target.classroom.trim() || !target.sessionDate || !target.startTime || !target.endTime) {
-    formError.value = '请完整填写调课后的教室、日期与起止时间';
+  if (!target || !target.classroom.trim() || !target.sessionDate
+      || !target.startTime || !target.endTime || !target.reason.trim()) {
+    formError.value = '请完整填写调课后的教室、日期、起止时间与调课原因';
     return;
   }
   submitting.value = true;
@@ -223,13 +229,27 @@ async function changeSession(session: SessionView): Promise<void> {
       sessionDate: target.sessionDate,
       startTime: target.startTime,
       endTime: target.endTime,
+      reason: target.reason.trim(),
     });
     notice.value = `场次已调课：${updated.sessionDate} ${updated.startTime}-${updated.endTime} ${updated.classroom}`;
     await loadAll();
+    if (historyFor.value?.sessionId === session.sessionId) {
+      historyList.value = await fetchSessionReschedules(session.sessionId);
+    }
   } catch (err) {
     formError.value = messageOf(err);
   } finally {
     submitting.value = false;
+  }
+}
+
+async function openHistory(session: SessionView): Promise<void> {
+  historyFor.value = session;
+  historyList.value = [];
+  try {
+    historyList.value = await fetchSessionReschedules(session.sessionId);
+  } catch (err) {
+    formError.value = messageOf(err);
   }
 }
 
@@ -352,6 +372,7 @@ onMounted(loadAll);
             <th>教室</th>
             <th>状态</th>
             <th>调课 / 取消</th>
+            <th>留痕</th>
           </tr>
         </thead>
         <tbody>
@@ -371,6 +392,11 @@ onMounted(loadAll);
                 <input v-model="rescheduleTargets[session.sessionId].sessionDate" type="date" />
                 <input v-model="rescheduleTargets[session.sessionId].startTime" type="time" />
                 <input v-model="rescheduleTargets[session.sessionId].endTime" type="time" />
+                <input
+                  v-model="rescheduleTargets[session.sessionId].reason"
+                  :data-test="`reschedule-reason-${session.sessionId}`"
+                  placeholder="调课原因（必填）"
+                />
                 <button
                   type="button"
                   :disabled="submitting"
@@ -390,6 +416,47 @@ onMounted(loadAll);
               </template>
               <span v-else class="muted">已授或已取消场次不改写</span>
             </td>
+            <td>
+              <button
+                type="button"
+                :data-test="`reschedule-history-${session.sessionId}`"
+                @click="openHistory(session)"
+              >
+                调课记录
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section v-if="historyFor" class="panel" data-test="reschedule-history-panel">
+      <div class="panel__head">
+        <h2>调课记录：{{ lessonNameOf(historyFor.outlineItemId) }} {{ historyFor.sessionDate }}</h2>
+        <button type="button" @click="historyFor = null">收起</button>
+      </div>
+      <p v-if="historyList.length === 0" class="muted">暂无调课记录。</p>
+      <table v-else class="data-table">
+        <thead>
+          <tr>
+            <th>原时间</th>
+            <th>原教室</th>
+            <th>新时间</th>
+            <th>新教室</th>
+            <th>原因</th>
+            <th>操作人</th>
+            <th>记录时间</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="record in historyList" :key="record.rescheduleId">
+            <td>{{ record.oldSessionDate }} {{ record.oldStartTime }}-{{ record.oldEndTime }}</td>
+            <td>{{ record.oldClassroom }}</td>
+            <td>{{ record.newSessionDate }} {{ record.newStartTime }}-{{ record.newEndTime }}</td>
+            <td>{{ record.newClassroom }}</td>
+            <td>{{ record.reason }}</td>
+            <td>{{ record.operator }}</td>
+            <td>{{ record.createdAt }}</td>
           </tr>
         </tbody>
       </table>

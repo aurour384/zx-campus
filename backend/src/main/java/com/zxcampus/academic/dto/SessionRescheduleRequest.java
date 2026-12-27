@@ -10,5 +10,6 @@ public record SessionRescheduleRequest(
         @NotBlank(message = "教室不能为空") @Size(max = 64) String classroom,
         @NotNull(message = "上课日期不能为空") LocalDate sessionDate,
         @NotNull(message = "开始时间不能为空") LocalTime startTime,
-        @NotNull(message = "结束时间不能为空") LocalTime endTime) {
+        @NotNull(message = "结束时间不能为空") LocalTime endTime,
+        @NotBlank(message = "调课原因不能为空") @Size(max = 500) String reason) {
 }

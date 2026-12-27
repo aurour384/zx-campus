@@ -3,13 +3,16 @@ package com.zxcampus.academic.controller;
 import com.zxcampus.academic.dto.SessionRequest;
 import com.zxcampus.academic.dto.SessionRescheduleRequest;
 import com.zxcampus.academic.dto.SessionView;
+import com.zxcampus.academic.dto.RescheduleRecordView;
 import com.zxcampus.academic.dto.TeacherAssignmentRequest;
 import com.zxcampus.academic.dto.TeacherAssignmentView;
 import com.zxcampus.academic.dto.TrainingPlanRequest;
 import com.zxcampus.academic.dto.TrainingPlanView;
 import com.zxcampus.academic.service.AcademicScheduleService;
+import com.zxcampus.platform.security.PlatformUserPrincipal;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -65,8 +68,15 @@ public class AcademicScheduleController {
 
     @PostMapping("/sessions/{sessionId}/reschedule")
     public SessionView rescheduleSession(
-            @PathVariable String sessionId, @Valid @RequestBody SessionRescheduleRequest request) {
-        return service.rescheduleSession(sessionId, request);
+            @PathVariable String sessionId,
+            @Valid @RequestBody SessionRescheduleRequest request,
+            @AuthenticationPrincipal PlatformUserPrincipal principal) {
+        return service.rescheduleSession(sessionId, request, principal == null ? "" : principal.getUsername());
+    }
+
+    @GetMapping("/sessions/{sessionId}/reschedules")
+    public List<RescheduleRecordView> listSessionReschedules(@PathVariable String sessionId) {
+        return service.listSessionReschedules(sessionId);
     }
 
     @PostMapping("/sessions/{sessionId}/cancel")
