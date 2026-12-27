@@ -83,6 +83,15 @@ class TeachingSupervisionServiceTest {
     }
 
     @Test
+    void listScopeTypeFilterNormalizesCase() {
+        service.create(createRequest("teacher-01"));
+
+        assertThat(service.list("class", null, null, null)).hasSize(1);
+        assertThat(service.list("CLASS", null, null, null)).hasSize(1);
+        assertThat(service.list("teaching_session", null, null, null)).isEmpty();
+    }
+
+    @Test
     void submittingEvidenceDoesNotCloseIssueAutomatically() {
         long id = service.create(createRequest("teacher-01")).id();
 

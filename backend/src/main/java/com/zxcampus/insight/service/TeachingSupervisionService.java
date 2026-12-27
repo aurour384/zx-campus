@@ -70,7 +70,8 @@ public class TeachingSupervisionService {
         String scopeRefFilter = trimToNull(scopeRef);
         String teacherFilter = trimToNull(teacherId);
         return repository.findAllIssues().stream()
-                .filter(issue -> scopeTypeFilter == null || scopeTypeFilter.equals(issue.scopeType()))
+                // 与 create 的大写归一化对齐，并按忽略大小写兼容历史小写存量数据
+                .filter(issue -> scopeTypeFilter == null || scopeTypeFilter.equalsIgnoreCase(issue.scopeType()))
                 .filter(issue -> scopeRefFilter == null || scopeRefFilter.equals(issue.scopeRef()))
                 .filter(issue -> teacherFilter == null || teacherFilter.equals(issue.teacherId()))
                 .filter(issue -> status == null || status == issue.status())
@@ -170,7 +171,7 @@ public class TeachingSupervisionService {
         return value.trim();
     }
 
-    /** 字典取值校验：统一大写后必须在允许集合内（甲侧主数据引用口径，见 docs/验证记录_丙_D4收尾_20261225.md）。 */
+    /** 字典取值校验：统一大写后必须在允许集合内（甲侧主数据引用口径，甲 12/25 对接说明：scopeType 4 类 + 兼容历史取值）。 */
     private static String requireChoice(String value, String field, Set<String> allowed) {
         String normalized = requireText(value, field).toUpperCase(Locale.ROOT);
         if (!allowed.contains(normalized)) {

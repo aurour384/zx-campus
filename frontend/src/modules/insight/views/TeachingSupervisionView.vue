@@ -58,12 +58,14 @@ const SCOPE_LABELS: Record<string, string> = {
   STUDENT: '学生（旧）',
 };
 
-/** 甲侧主数据引用口径（甲 12/25 对接说明）：scopeType 推荐 4 类。 */
+/** 甲侧主数据引用口径（甲 12/25 对接说明）：scopeType 推荐 4 类；另保留后端兼容的历史入口，供历史数据筛选。 */
 const SCOPE_OPTIONS = [
   { value: 'COURSE_VERSION', label: '课程版本' },
   { value: 'CLASS', label: '班级' },
   { value: 'TEACHING_SESSION', label: '排课场次' },
   { value: 'TEACHER', label: '老师' },
+  { value: 'COURSE', label: '课程（旧入口）' },
+  { value: 'STUDENT', label: '学生（旧入口）' },
 ];
 
 const RECORD_LABELS: Record<string, string> = {
@@ -79,7 +81,7 @@ const RECORD_LABELS: Record<string, string> = {
   TEACHING_RECORD: '授课记录（旧）',
   SUBMISSION_VERSION: '提交版本（旧）',
   FEEDBACK: '反馈（旧）',
-  SESSION_RECORD: '授课记录（旧）',
+  SESSION_RECORD: '场次记录（旧）',
 };
 
 const RECORD_OPTIONS = [
