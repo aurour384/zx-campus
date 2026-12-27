@@ -266,6 +266,23 @@ export interface SessionRescheduleRequest {
   sessionDate: string;
   startTime: string;
   endTime: string;
+  reason: string;
+}
+
+export interface RescheduleRecordView {
+  rescheduleId: string;
+  sessionId: string;
+  oldSessionDate: string;
+  oldStartTime: string;
+  oldEndTime: string;
+  oldClassroom: string;
+  newSessionDate: string;
+  newStartTime: string;
+  newEndTime: string;
+  newClassroom: string;
+  reason: string;
+  operator: string;
+  createdAt: string;
 }
 
 export interface ProjectResourceView {

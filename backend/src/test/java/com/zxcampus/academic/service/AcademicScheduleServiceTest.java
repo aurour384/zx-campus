@@ -19,6 +19,7 @@ import com.zxcampus.academic.entity.ClassEntity;
 import com.zxcampus.academic.entity.CourseOutlineItemEntity;
 import com.zxcampus.academic.entity.CourseVersionEntity;
 import com.zxcampus.academic.entity.SessionEntity;
+import com.zxcampus.academic.entity.SessionRescheduleEntity;
 import com.zxcampus.academic.entity.TeacherEntity;
 import com.zxcampus.academic.entity.TeachingAssignmentEntity;
 import com.zxcampus.academic.entity.TrainingPlanEntity;
@@ -26,6 +27,7 @@ import com.zxcampus.academic.mapper.ClassMapper;
 import com.zxcampus.academic.mapper.CourseOutlineItemMapper;
 import com.zxcampus.academic.mapper.CourseVersionMapper;
 import com.zxcampus.academic.mapper.SessionMapper;
+import com.zxcampus.academic.mapper.SessionRescheduleMapper;
 import com.zxcampus.academic.mapper.TeacherMapper;
 import com.zxcampus.academic.mapper.TeachingAssignmentMapper;
 import com.zxcampus.academic.mapper.TrainingPlanMapper;
@@ -38,6 +40,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -51,6 +54,7 @@ class AcademicScheduleServiceTest {
     @Mock private TrainingPlanMapper planMapper;
     @Mock private TeachingAssignmentMapper assignmentMapper;
     @Mock private SessionMapper sessionMapper;
+    @Mock private SessionRescheduleMapper sessionRescheduleMapper;
     @Mock private CourseVersionMapper versionMapper;
     @Mock private CourseOutlineItemMapper itemMapper;
     @Mock private ClassMapper classMapper;
@@ -61,7 +65,7 @@ class AcademicScheduleServiceTest {
     @BeforeEach
     void setUp() {
         service = new AcademicScheduleService(planMapper, assignmentMapper, sessionMapper,
-                versionMapper, itemMapper, classMapper, teacherMapper);
+                sessionRescheduleMapper, versionMapper, itemMapper, classMapper, teacherMapper);
     }
 
     @Test
@@ -142,9 +146,10 @@ class AcademicScheduleServiceTest {
         when(sessionMapper.selectById(88L)).thenReturn(completed);
 
         assertThatThrownBy(() -> service.rescheduleSession("88", new SessionRescheduleRequest(
-                "A102", DAY, LocalTime.of(14, 0), LocalTime.of(15, 0))))
+                "A102", DAY, LocalTime.of(14, 0), LocalTime.of(15, 0), "换教室"), "admin"))
                 .isInstanceOf(ApiException.class)
                 .satisfies(ex -> assertThat(((ApiException) ex).getCode()).isEqualTo("SESSION_NOT_RESCHEDULABLE"));
+        verify(sessionRescheduleMapper, never()).insert(any(SessionRescheduleEntity.class));
     }
 
     @Test
@@ -237,12 +242,36 @@ class AcademicScheduleServiceTest {
         when(sessionMapper.selectById(88L)).thenReturn(scheduled);
         when(sessionMapper.selectList(any())).thenReturn(List.of());
         SessionView rescheduled = service.rescheduleSession("88", new SessionRescheduleRequest(
-                "A102", DAY, LocalTime.of(14, 0), LocalTime.of(15, 0)));
+                "A102", DAY, LocalTime.of(14, 0), LocalTime.of(15, 0), "教师临时请假"), "admin");
 
         assertThat(rescheduled.classroom()).isEqualTo("A102");
         InOrder order = inOrder(classMapper, sessionMapper);
         order.verify(classMapper).selectList(any());
         order.verify(sessionMapper).selectList(any());
+    }
+
+    @Test
+    void rescheduleKeepsOriginalTimeClassroomAndReason() {
+        SessionEntity scheduled = session(88L, 1001L, 2001L, "A101",
+                LocalTime.of(9, 0), LocalTime.of(10, 0));
+        when(sessionMapper.selectById(88L)).thenReturn(scheduled);
+        when(sessionMapper.selectList(any())).thenReturn(List.of());
+
+        service.rescheduleSession("88", new SessionRescheduleRequest(
+                "A102", DAY, LocalTime.of(14, 0), LocalTime.of(15, 0), "教师临时请假"), "admin");
+
+        ArgumentCaptor<SessionRescheduleEntity> captor = ArgumentCaptor.forClass(SessionRescheduleEntity.class);
+        verify(sessionRescheduleMapper).insert(captor.capture());
+        SessionRescheduleEntity record = captor.getValue();
+        assertThat(record.getSessionId()).isEqualTo(88L);
+        assertThat(record.getOldClassroom()).isEqualTo("A101");
+        assertThat(record.getOldStartTime()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(record.getOldEndTime()).isEqualTo(LocalTime.of(10, 0));
+        assertThat(record.getNewClassroom()).isEqualTo("A102");
+        assertThat(record.getNewSessionDate()).isEqualTo(DAY);
+        assertThat(record.getNewStartTime()).isEqualTo(LocalTime.of(14, 0));
+        assertThat(record.getReason()).isEqualTo("教师临时请假");
+        assertThat(record.getOperator()).isEqualTo("admin");
     }
 
     private static SessionRequest sessionRequest(LocalTime start, LocalTime end) {

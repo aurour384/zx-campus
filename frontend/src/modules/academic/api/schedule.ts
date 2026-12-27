@@ -1,5 +1,6 @@
 import { http } from '@/api/http';
 import type {
+  RescheduleRecordView,
   SessionRequest,
   SessionRescheduleRequest,
   SessionView,
@@ -62,6 +63,13 @@ export async function rescheduleSession(
 export async function cancelSession(sessionId: string): Promise<SessionView> {
   const { data } = await http.post<SessionView>(
     `/academic/sessions/${encodeURIComponent(sessionId)}/cancel`,
+  );
+  return data;
+}
+
+export async function fetchSessionReschedules(sessionId: string): Promise<RescheduleRecordView[]> {
+  const { data } = await http.get<RescheduleRecordView[]>(
+    `/academic/sessions/${encodeURIComponent(sessionId)}/reschedules`,
   );
   return data;
 }
