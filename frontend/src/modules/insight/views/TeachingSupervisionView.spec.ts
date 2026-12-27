@@ -98,8 +98,8 @@ describe('TeachingSupervisionView', () => {
 
     expect(api.fetchTeachingIssues).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain('教学监督与改进');
-    expect(wrapper.text()).toContain('已接入乙侧证据引用');
     expect(wrapper.text()).not.toContain('待接入');
+    expect(wrapper.text()).not.toContain('已接入乙侧证据引用');
     expect(wrapper.text()).toContain('备课提问环节不足');
     expect(wrapper.text()).toContain('待改进');
     expect(wrapper.text()).toContain('lesson-plan-2026-12-23');

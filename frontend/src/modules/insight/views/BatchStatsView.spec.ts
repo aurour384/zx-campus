@@ -148,12 +148,12 @@ beforeEach(() => {
 });
 
 describe('BatchStatsView', () => {
-  it('展示验收样例：18 次提交、提交率 80%、通过率 60%，并标注样例数据', async () => {
+  it('展示验收样例：18 次提交、提交率 80%、通过率 60%，页面不显示内部模拟标签', async () => {
     const wrapper = mount(BatchStatsView, { global: { plugins: [ElementPlus] } });
     await flushPromises();
 
     const text = wrapper.text();
-    expect(text).toContain('样例数据（模拟）');
+    expect(text).not.toContain('样例数据（模拟）');
     expect(text).toContain('80%');
     expect(text).toContain('60%');
     expect(text).toContain('16 / 20 人');

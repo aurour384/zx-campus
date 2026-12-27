@@ -1,7 +1,7 @@
 package com.zxcampus.insight.adapter;
 
 import java.time.Duration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,14 +10,14 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 /**
- * 组装通义千问客户端：仅当 zx.insight.dashscope.enabled=true 时创建，默认不装配、不发起真实调用。
+ * 组装通义千问客户端：默认开启，配置了 api-key 时创建真实客户端；未配置 api-key 时自动回落样例适配器。
  */
 @Configuration
 @EnableConfigurationProperties(DashScopeProperties.class)
 public class DashScopeClientConfig {
 
     @Bean
-    @ConditionalOnProperty(prefix = "zx.insight.dashscope", name = "enabled", havingValue = "true")
+    @ConditionalOnExpression("'${zx.insight.dashscope.enabled:true}' == 'true' and '${zx.insight.dashscope.api-key:}' != ''")
     public DashScopeClient dashScopeClient(DashScopeProperties properties) {
         if (!StringUtils.hasText(properties.apiKey())) {
             throw new IllegalStateException(

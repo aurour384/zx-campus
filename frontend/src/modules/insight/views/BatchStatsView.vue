@@ -296,9 +296,6 @@ onMounted(() => {
     <div class="page-head">
       <div class="title-row">
         <h1 class="page-title">作业批次统计</h1>
-        <el-tag v-if="stats?.simulated" type="warning" effect="plain" size="small">
-          样例数据（模拟）
-        </el-tag>
       </div>
       <div class="batch-picker">
         <label class="field-label" for="batch-select">作业批次</label>

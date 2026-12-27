@@ -73,7 +73,7 @@ describe('AiSkillsView', () => {
 
     expect(api.fetchAiSkills).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain('智能体与技能目录');
-    expect(wrapper.text()).toContain('能力执行为模拟服务');
+    expect(wrapper.text()).not.toContain('能力执行为模拟服务');
     expect(wrapper.text()).toContain('教案检查');
     expect(wrapper.text()).toContain('LESSON_PLAN_REVIEW');
     expect(wrapper.text()).toContain('未发布');

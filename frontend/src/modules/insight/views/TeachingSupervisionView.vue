@@ -377,7 +377,6 @@ onMounted(() => {
     <div class="page-head">
       <div class="title-row">
         <h1 class="page-title">教学监督与改进</h1>
-        <el-tag type="success" effect="plain" size="small">已接入乙侧证据引用（TR-*）</el-tag>
       </div>
       <el-button v-if="isAdmin" type="primary" @click="openCreate">新建问题</el-button>
     </div>

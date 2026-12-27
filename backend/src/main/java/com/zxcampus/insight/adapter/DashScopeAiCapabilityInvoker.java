@@ -4,7 +4,7 @@ import com.zxcampus.insight.port.AiCapabilityPort;
 import com.zxcampus.insight.port.AiCapabilityRequest;
 import com.zxcampus.insight.port.AiCapabilityResult;
 import java.util.Map;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -16,7 +16,7 @@ import org.springframework.util.StringUtils;
  * 由 {@link InsightCapabilityRouter} 按 supports 路由到本适配器。
  */
 @Component
-@ConditionalOnProperty(prefix = "zx.insight.dashscope", name = "enabled", havingValue = "true")
+@ConditionalOnExpression("'${zx.insight.dashscope.enabled:true}' == 'true' and '${zx.insight.dashscope.api-key:}' != ''")
 public class DashScopeAiCapabilityInvoker implements AiCapabilityPort {
 
     static final String TRANSCRIBE_CAPABILITY = "SCREENING_TRANSCRIBE";
