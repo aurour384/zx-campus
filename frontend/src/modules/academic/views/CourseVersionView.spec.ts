@@ -261,7 +261,7 @@ describe('CourseVersionView', () => {
     await flushPromises();
 
     expect(api.compareCourseVersions).toHaveBeenCalledWith('4001', '4002');
-    expect(wrapper.find('[data-test="compare-summary"]').text()).toContain('课时差 2');
+    expect(wrapper.find('[data-test="compare-summary"]').text()).toContain('课时差 +2');
     const rows = wrapper.findAll('[data-test="compare-changes"] tbody tr');
     expect(rows).toHaveLength(1);
     expect(rows[0].text()).toContain('MODIFIED');
