@@ -52,6 +52,16 @@ public class TeachingAccess {
         return teacherId;
     }
 
+    /**
+     * 教务/监督只读接口：教师或管理员可用。
+     * 管理员看全量（{@link #accessibleClassIds} 返回全部有效班级），教师仍按班主任 ∪ 甲04 已生效分工收窄。
+     */
+    public void requireTeacherOrAdmin(PlatformUserPrincipal principal) {
+        if (!isTeacher(principal) && !isAdmin(principal)) {
+            throw forbidden("ROLE_NOT_ALLOWED", "仅教师或管理员可执行该操作");
+        }
+    }
+
     /** 学生接口：必须是学生角色且已绑定学生档案，返回甲02 的学生编号与当前班级。 */
     public StudentIdentity requireStudent(PlatformUserPrincipal principal) {
         if (!isStudent(principal)) {

@@ -255,6 +255,22 @@ export interface JobMatchView {
   createdAt: string | null;
 }
 
+/** 3.16 学习与求职辅助结果（只返回本人；simulated 为 true 时必须如实标注）。 */
+export interface LearningAssistRecordView {
+  id: string;
+  serviceType: 'QA' | 'INTERVIEW' | 'RESUME';
+  positionRef: string | null;
+  positionTitle: string | null;
+  positionSource: string | null;
+  jobRequirement: string | null;
+  selectedMaterials: string[];
+  resultText: string;
+  evidenceBasis: string;
+  evidenceGaps: string;
+  simulated: boolean;
+  createdAt: string | null;
+}
+
 /** 甲06：备课资料（一类型一版本）。 */
 export interface LessonPrepMaterialView {
   id: string;

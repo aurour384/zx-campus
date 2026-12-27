@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.zxcampus.common.api.ApiException;
 import com.zxcampus.common.api.MissingItemsException;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
+import com.zxcampus.teaching.dto.PendingSubmissionView;
 import com.zxcampus.teaching.dto.SubmissionReceiptView;
 import com.zxcampus.teaching.dto.SubmissionRequest;
 import com.zxcampus.teaching.dto.SubmissionReviewRequest;
@@ -374,6 +375,36 @@ class AssignmentSubmissionServiceTest {
                         new SubmissionRequest.Item("10", "需求文档正文", null, null),
                         new SubmissionRequest.Item("11", null, null,
                                 "https://github.com/aurour384/zx-campus/tree/feat/student-3001")));
+    }
+
+    /** 丙01：管理员可看该批次全部提交，不要求班主任/分工绑定。 */
+    @Test
+    void adminListsBatchSubmissionsWithoutClassTeacherScope() {
+        PlatformUserPrincipal admin = new PlatformUserPrincipal(
+                1L, "admin", "hash", "平台管理员", "ACTIVE", List.of("ADMIN"));
+        when(access.isAdmin(admin)).thenReturn(true);
+        when(submissionMapper.selectList(any())).thenReturn(List.of(submission(9001L, 1, "PASSED")));
+
+        List<PendingSubmissionView> list = service.listForTeacher(admin, "100", null);
+
+        assertThat(list).hasSize(1);
+        verify(access, never()).requireTeacher(any());
+        verify(access, never()).requireClassTeacher(any(), any());
+    }
+
+    /** 丙01：管理员可打开提交详情（含版本与审核历史），审核结论可供统计复用。 */
+    @Test
+    void adminOpensSubmissionDetailWithoutClassTeacherScope() {
+        PlatformUserPrincipal admin = new PlatformUserPrincipal(
+                1L, "admin", "hash", "平台管理员", "ACTIVE", List.of("ADMIN"));
+        when(access.isAdmin(admin)).thenReturn(true);
+        when(submissionMapper.selectById(9001L)).thenReturn(submission(9001L, 1, "PASSED"));
+        when(submissionMapper.selectList(any())).thenReturn(List.of(submission(9001L, 1, "PASSED")));
+
+        SubmissionView view = service.detail(admin, "100", "9001");
+
+        assertThat(view.submissionId()).isEqualTo("9001");
+        verify(access, never()).requireClassTeacher(any(), any());
     }
 
     private static SubmissionEntity submission(Long id, int versionNo, String status) {

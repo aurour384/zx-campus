@@ -13,6 +13,7 @@ import com.zxcampus.common.api.ApiException;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
 import com.zxcampus.teaching.dto.BatchCreateRequest;
 import com.zxcampus.teaching.dto.BatchPatchRequest;
+import com.zxcampus.teaching.dto.BatchSummaryView;
 import com.zxcampus.teaching.dto.BatchView;
 import com.zxcampus.teaching.entity.AssignmentBatchEntity;
 import com.zxcampus.teaching.entity.BatchItemEntity;
@@ -256,6 +257,39 @@ class AssignmentBatchServiceTest {
                 "WHOLE_CLASS", "2026-12-28T23:59:00+08:00",
                 List.of(new BatchCreateRequest.Item("REQ_DOC", "需求文档", "TEXT", true, 0, null)),
                 receivers);
+    }
+
+    /** 丙01：管理员不绑定教师档案，也不需要班级教师范围，可看全量批次。 */
+    @Test
+    void adminListsAllBatchesWithoutTeacherProfileOrClassScope() {
+        PlatformUserPrincipal admin = new PlatformUserPrincipal(
+                1L, "admin", "hash", "平台管理员", "ACTIVE", List.of("ADMIN"));
+        when(access.isAdmin(admin)).thenReturn(true);
+        when(access.accessibleClassIds(admin)).thenReturn(List.of(1001L, 1002L));
+        when(batchMapper.selectList(any())).thenReturn(List.of(sampleBatch("PUBLISHED", LocalDateTime.now())));
+        when(submissionMapper.selectCount(any())).thenReturn(0L);
+
+        List<BatchSummaryView> list = service.list(admin, null, null);
+
+        assertThat(list).hasSize(1);
+        verify(access, never()).requireTeacher(any());
+        verify(access, never()).requireClassTeacher(any(), any());
+    }
+
+    /** 丙01：管理员可按批次号直接打开详情，不受班级教师范围限制。 */
+    @Test
+    void adminOpensBatchDetailWithoutClassTeacherBinding() {
+        PlatformUserPrincipal admin = new PlatformUserPrincipal(
+                1L, "admin", "hash", "平台管理员", "ACTIVE", List.of("ADMIN"));
+        when(access.isAdmin(admin)).thenReturn(true);
+        when(batchMapper.selectById(100L)).thenReturn(sampleBatch("PUBLISHED", LocalDateTime.now()));
+        when(itemMapper.selectList(any())).thenReturn(List.of());
+        when(receiverMapper.selectList(any())).thenReturn(List.of());
+
+        BatchView view = service.detail(admin, "100");
+
+        assertThat(view.batchId()).isEqualTo("100");
+        verify(access, never()).requireClassTeacher(any(), any());
     }
 
     private static AssignmentBatchEntity sampleBatch(String status, LocalDateTime now) {

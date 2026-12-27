@@ -261,26 +261,33 @@ public class AssignmentBatchService {
         return toView(requireBatch(batchId));
     }
 
+    /**
+     * 批次列表：教师按班主任 ∪ 甲04 已生效分工的班级范围，管理员全量（丙01 管理待办与统计）。
+     */
     public List<BatchSummaryView> list(PlatformUserPrincipal principal, String classIdText, String statusText) {
-        access.requireTeacher(principal);
+        access.requireTeacherOrAdmin(principal);
+        boolean admin = access.isAdmin(principal);
         List<Long> classIds = access.accessibleClassIds(principal);
-        if (classIds.isEmpty()) {
-            return List.of();
-        }
+        Long classFilter = null;
         if (classIdText != null && !classIdText.isBlank()) {
-            Long classId = TeachingIds.parse(classIdText, "classId");
-            if (!classIds.contains(classId)) {
+            classFilter = TeachingIds.parse(classIdText, "classId");
+            if (!admin && !classIds.contains(classFilter)) {
                 throw TeachingAccess.forbidden("NOT_CLASS_TEACHER", "无权查看其他班级的作业批次");
             }
-            classIds = List.of(classId);
+        } else if (!admin && classIds.isEmpty()) {
+            return List.of();
         }
         String status = TeachingIds.blankToNull(statusText);
         if (status != null && !BATCH_STATUSES.contains(status.toUpperCase())) {
             throw ApiException.badRequest("VALIDATION_ERROR", "status 必须为 DRAFT / PUBLISHED / CLOSED / CANCELLED");
         }
-        var query = Wrappers.lambdaQuery(AssignmentBatchEntity.class)
-                .in(AssignmentBatchEntity::getClassId, classIds)
-                .orderByDesc(AssignmentBatchEntity::getCreatedAt);
+        var query = Wrappers.lambdaQuery(AssignmentBatchEntity.class);
+        if (classFilter != null) {
+            query.eq(AssignmentBatchEntity::getClassId, classFilter);
+        } else if (!admin) {
+            query.in(AssignmentBatchEntity::getClassId, classIds);
+        }
+        query.orderByDesc(AssignmentBatchEntity::getCreatedAt);
         if (status != null) {
             query.eq(AssignmentBatchEntity::getStatus, status.toUpperCase());
         }
@@ -294,9 +301,12 @@ public class AssignmentBatchService {
     }
 
     public BatchView detail(PlatformUserPrincipal principal, String batchIdText) {
-        Long teacherId = access.requireTeacher(principal);
+        // 管理员只读全量；教师仍需绑定教师档案并限定班级范围。
+        access.requireTeacherOrAdmin(principal);
         AssignmentBatchEntity batch = requireBatch(TeachingIds.parse(batchIdText, "batchId"));
-        access.requireClassTeacher(principal, batch.getClassId());
+        if (!access.isAdmin(principal)) {
+            access.requireClassTeacher(principal, batch.getClassId());
+        }
         return toView(batch);
     }
 

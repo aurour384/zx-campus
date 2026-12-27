@@ -3,6 +3,8 @@ package com.zxcampus.insight.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -206,14 +208,26 @@ class TeachingBatchRecordQueryAdapterTest {
     }
 
     @Test
-    void adminStudentAndAnonymousViewerAreRejectedInRealMode() {
-        assertForbidden(() -> adapter.listBatches(ADMIN));
+    void studentAndAnonymousViewerAreRejectedInRealMode() {
         assertForbidden(() -> adapter.listBatches(STUDENT));
         assertForbidden(() -> adapter.listBatches(null));
         assertForbidden(() -> adapter.listBatches());
-        assertForbidden(() -> adapter.findBatch(ADMIN, "6"));
         assertForbidden(() -> adapter.findBatch(STUDENT, "6"));
         verifyNoInteractions(batchService, submissionService, directoryService, courseService);
+    }
+
+    @Test
+    void adminViewerReadsFullBatchesInRealMode() {
+        stubAcademicDirectory();
+        when(batchService.list(eq(ADMIN), isNull(), isNull())).thenReturn(List.of(batchSummary()));
+
+        List<BatchSummary> batches = adapter.listBatches(ADMIN);
+
+        assertThat(batches).hasSize(1);
+        assertThat(batches.get(0).batchId()).isEqualTo("6");
+        assertThat(batches.get(0).className()).isEqualTo("知行1班");
+        assertThat(batches.get(0).simulated()).isFalse();
+        verify(batchService).list(eq(ADMIN), isNull(), isNull());
     }
 
     @Test
@@ -243,8 +257,13 @@ class TeachingBatchRecordQueryAdapterTest {
                 });
     }
 
-    private void stubAcademicDirectory() {
-        when(directoryService.listClasses()).thenReturn(List.of(
+    private static BatchSummaryView batchSummary() {
+        return new BatchSummaryView(
+                "6", "AB-20261224-006", "1001", "D2 联调批次", "WHOLE_CLASS", "PUBLISHED",
+                DUE, DUE, 1, 0);
+    }
+
+    private void stubAcademicDirectory() {        when(directoryService.listClasses()).thenReturn(List.of(
                 new ClassView("1001", "C1001", "知行1班", "2001", "4001", "ACTIVE")));
         when(courseService.listCourseVersions()).thenReturn(List.of(
                 new CourseVersionView("4001", "V20261224-JOINT", "Web 全栈实战", "PUBLISHED", null)));

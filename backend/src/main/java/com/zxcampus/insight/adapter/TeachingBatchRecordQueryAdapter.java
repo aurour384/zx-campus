@@ -37,7 +37,7 @@ import org.springframework.stereotype.Component;
  * 显式设置 zx.insight.batch.source=teaching 时启用（或属性缺失时按 matchIfMissing 兜底），
  * 结果 simulated=false、dataSource=TEACHING；默认的 zx.insight.batch.source=sample（application.yml 默认）
  * 回退 {@link SampleBatchRecordAdapter} 样例数据，保持演示/验收口径与既有文档一致。
- * 范围沿用乙当前负责教师（班主任）规则：教师只能看到本人负责班级的批次；管理员全量查看待乙/丁接口开放。
+ * 范围沿用乙当前班级范围规则：教师只能看到本人负责班级的批次，管理员全量查看。
  * 审核结论（通过/退回、决定时间与意见）复用乙 D3 {@link AssignmentSubmissionService#detail} 的审核历史
  * （{@code versions[].reviews}），每个版本取未被改判覆盖的最新一轮；审核时间参与首次批改平均耗时统计。
  */
@@ -47,6 +47,7 @@ import org.springframework.stereotype.Component;
 public class TeachingBatchRecordQueryAdapter implements BatchRecordQueryPort {
 
     private static final String ROLE_TEACHER = "TEACHER";
+    private static final String ROLE_ADMIN = "ADMIN";
 
     private final AssignmentBatchService batchService;
     private final AssignmentSubmissionService submissionService;
@@ -193,9 +194,11 @@ public class TeachingBatchRecordQueryAdapter implements BatchRecordQueryPort {
     }
 
     private static void requireTeacherViewer(PlatformUserPrincipal principal) {
-        if (principal == null || !principal.getRoleCodes().contains(ROLE_TEACHER)) {
+        boolean allowed = principal != null && (principal.getRoleCodes().contains(ROLE_TEACHER)
+                || principal.getRoleCodes().contains(ROLE_ADMIN));
+        if (!allowed) {
             throw new ApiException(HttpStatus.FORBIDDEN, "ROLE_NOT_ALLOWED",
-                    "真实批次统计当前仅支持负责教师账号（管理员全量查看与审核结论待教学域接口开放）");
+                    "真实批次统计仅支持负责教师或管理员账号");
         }
     }
 

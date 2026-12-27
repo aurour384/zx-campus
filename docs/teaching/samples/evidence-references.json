@@ -1,0 +1,41 @@
+[
+  {
+    "referenceNo": "TR-RECORD-11",
+    "recordType": "TEACHING_RECORD",
+    "sourceId": "11",
+    "classId": "1001",
+    "studentId": null,
+    "batchId": null,
+    "sessionId": "5003",
+    "title": "场次 5003 授课记录",
+    "summary": "组件通信与状态管理；本节完成 32/35 人",
+    "occurredAt": "2026-12-25T10:00:00+08:00",
+    "detailPath": "/api/v1/teaching/sessions/5003/records"
+  },
+  {
+    "referenceNo": "TR-SUBMISSION-21",
+    "recordType": "SUBMISSION_VERSION",
+    "sourceId": "21",
+    "classId": "1001",
+    "studentId": "3001",
+    "batchId": "6",
+    "sessionId": null,
+    "title": "D2 联调批次 · V2",
+    "summary": "学生 陈思宁 提交，状态 PASSED；补齐必交项并附分支地址",
+    "occurredAt": "2026-12-24T16:00:00+08:00",
+    "detailPath": "/api/v1/teaching/assignment-batches/6/submissions/21"
+  },
+  {
+    "referenceNo": "TR-REVIEW-31",
+    "recordType": "FEEDBACK",
+    "sourceId": "31",
+    "classId": "1001",
+    "studentId": "3001",
+    "batchId": "6",
+    "sessionId": null,
+    "title": "D2 联调批次 · V2 审核（PASSED）",
+    "summary": "通过：结构清晰；补齐上次退回的问题说明",
+    "occurredAt": "2026-12-24T17:00:00+08:00",
+    "detailPath": "/api/v1/teaching/assignment-batches/6/submissions/21"
+  }
+]

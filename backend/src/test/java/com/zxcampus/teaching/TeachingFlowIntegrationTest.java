@@ -603,6 +603,159 @@ class TeachingFlowIntegrationTest {
         assertThat(learnedRows).isEqualTo(1);
     }
 
+    /** 丙01 补充：管理员可读全量批次与提交，教师仍只看到本人班级范围，学生不可读。 */
+    @Test
+    void adminReadsAllBatchesAndSubmissionsWhileTeacherStaysInScope() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String batch1001 = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", futureDueAt());
+        publish(teacher, batch1001);
+
+        MockHttpSession admin = login("admin");
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches").session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].batchId").value(batch1001));
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches/" + batch1001).session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.batchId").value(batch1001));
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches/" + batch1001 + "/submissions").session(admin))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches").session(teacher))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].batchId").value(batch1001));
+
+        // 另一班教师看不到 1001 的批次，管理员则不受班级范围限制。
+        MockHttpSession teacher2 = login("teacher2");
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches").session(teacher2))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        MockHttpSession student = login("student");
+        mockMvc.perform(get("/api/v1/teaching/assignment-batches").session(student))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ROLE_NOT_ALLOWED"));
+    }
+
+    /** 丙02 补充：授课记录、提交版本与审核结论可按统一引用编号取数，供监督问题与改进证据引用。 */
+    @Test
+    void evidenceReferencesCoverRecordSubmissionAndReviewForSupervision() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        String batchId = createBatch(teacher, List.of("3001"), "SINGLE_STUDENT", futureDueAt());
+        publish(teacher, batchId);
+
+        MockHttpSession student = login("student");
+        String submissionId = submitAssignment(student, batchId, mineItemIds(student), "需求文档正文");
+        mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + submissionId + "/reviews")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"decision":"RETURNED","comment":"分支里没有需求文档","requiredFix":"补齐后补交"}
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/v1/teaching/sessions/5001/records")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classId":"1001","actualStartAt":"2026-12-26T09:00:00+08:00",
+                                 "actualEndAt":"2026-12-26T11:00:00+08:00","actualContent":"事务与索引"}
+                                """))
+                .andExpect(status().isCreated());
+
+        MockHttpSession admin = login("admin");
+        mockMvc.perform(get("/api/v1/teaching/evidence-references")
+                        .session(admin).param("classId", "1001").param("batchId", batchId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.recordType=='TEACHING_RECORD')].referenceNo").isNotEmpty())
+                .andExpect(jsonPath("$[?(@.referenceNo=='TR-SUBMISSION-" + submissionId + "')]").isNotEmpty())
+                .andExpect(jsonPath("$[?(@.recordType=='FEEDBACK')].summary").isNotEmpty())
+                .andExpect(jsonPath("$[?(@.recordType=='SUBMISSION_VERSION')].detailPath")
+                        .value("/api/v1/teaching/assignment-batches/" + batchId + "/submissions/" + submissionId));
+
+        mockMvc.perform(get("/api/v1/teaching/evidence-references")
+                        .session(teacher).param("classId", "1001"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/teaching/evidence-references")
+                        .session(teacher).param("classId", "1002"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_CLASS_TEACHER"));
+
+        mockMvc.perform(get("/api/v1/teaching/evidence-references").session(student))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ROLE_NOT_ALLOWED"));
+    }
+
+    /** 3.16 补充：答疑/模拟面试/简历辅助业务入口只用本人已选材料，结果如实标注模拟。 */
+    @Test
+    void learningAssistanceEntriesUseSelectedMaterialsAndMarkSimulated() throws Exception {
+        MockHttpSession teacher = login("teacher");
+        mockMvc.perform(post("/api/v1/teaching/progress/students/3001/learned")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"classId":"1001","learned":true}
+                                """))
+                .andExpect(status().isOk());
+
+        MockHttpSession student = login("student");
+        MvcResult selected = mockMvc.perform(post("/api/v1/teaching/job-materials")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"materialType":"COURSE_PROGRESS","refId":"4001"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String materialId = JsonPath.read(
+                selected.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.materialId");
+
+        mockMvc.perform(post("/api/v1/teaching/learning-assistance/qa")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"materialIds":["%s"],"inputText":"组件之间如何传递状态？"}
+                                """.formatted(materialId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.serviceType").value("QA"))
+                .andExpect(jsonPath("$.simulated").value(true))
+                .andExpect(jsonPath("$.selectedMaterials[0]").value("课程已学：4001"))
+                .andExpect(jsonPath("$.evidenceBasis").exists());
+
+        mockMvc.perform(post("/api/v1/teaching/learning-assistance/qa")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"materialIds\":[\"" + materialId + "\"],\"inputText\":\"  \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(post("/api/v1/teaching/learning-assistance/interview")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"materialIds\":[\"" + materialId + "\"]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("JOB_REQUIREMENT_MISSING"));
+
+        mockMvc.perform(post("/api/v1/teaching/learning-assistance/interview")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"materialIds\":[\"" + materialId + "\"],\"jobRequirement\":\"Java 基础与 SQL\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.serviceType").value("INTERVIEW"))
+                .andExpect(jsonPath("$.jobRequirement").value("Java 基础与 SQL"));
+
+        mockMvc.perform(post("/api/v1/teaching/learning-assistance/resume")
+                        .session(student).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"materialIds\":[\"" + materialId + "\"]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.serviceType").value("RESUME"));
+
+        mockMvc.perform(get("/api/v1/teaching/learning-assistance/records")
+                        .session(student).param("serviceType", "QA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].serviceType").value("QA"));
+
+        mockMvc.perform(post("/api/v1/teaching/learning-assistance/qa")
+                        .session(teacher).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"materialIds\":[\"" + materialId + "\"],\"inputText\":\"老师越权调用\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ROLE_NOT_ALLOWED"));
+    }
+
     private String futureDueAt() {
         return java.time.OffsetDateTime.now(java.time.ZoneId.of("Asia/Shanghai"))
                 .plusDays(10).withNano(0).toString();
