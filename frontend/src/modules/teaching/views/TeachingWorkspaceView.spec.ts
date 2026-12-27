@@ -29,7 +29,6 @@ vi.mock('@/modules/academic/api/directory', () => ({
 }));
 
 const api = vi.mocked(teachingApi);
-const directory = vi.mocked(directoryApi);
 
 const batchSummary = {
   batchId: '100',
@@ -125,10 +124,8 @@ describe('TeachingWorkspaceView 审核', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    directory.fetchClasses.mockResolvedValue([
-      { classId: '1001', classCode: 'ZX-A', name: '软件1班' },
-    ] as never);
-    directory.fetchRoster.mockResolvedValue({ classId: '1001', students: [] } as never);
+    vi.mocked(directoryApi.fetchClasses).mockResolvedValue([{ classId: '1001', name: '软件1班' }] as never);
+    vi.mocked(directoryApi.fetchRoster).mockResolvedValue({ students: [] } as never);
     api.fetchBatches.mockResolvedValue([batchSummary]);
     api.fetchBatch.mockResolvedValue({ ...batchSummary, version: 1, items: [], receivers: [] } as never);
     api.fetchPendingSubmissions.mockResolvedValue([pendingRow]);
@@ -145,14 +142,38 @@ describe('TeachingWorkspaceView 审核', () => {
   async function openDetail() {
     const wrapper = mount(TeachingWorkspaceView, { global: { plugins: [ElementPlus] } });
     await flushPromises();
-    await wrapper.findAll('.tab')[1].trigger('click');
+    await wrapper.findAll('button.tab')[1].trigger('click');
     await flushPromises();
-    await wrapper.find('[data-test="batch-table"] tbody tr').trigger('click');
+    await wrapper.find('table.data-table tbody tr.clickable').trigger('click');
     await flushPromises();
     await wrapper.find('[data-test="open-submission"]').trigger('click');
     await flushPromises();
     return wrapper;
   }
+
+  it('学生新提交后点刷新可看到最新待审记录', async () => {
+    vi.mocked(directoryApi.fetchClasses).mockResolvedValue([{ classId: '1001', name: '软件1班' }] as never);
+    vi.mocked(directoryApi.fetchRoster).mockResolvedValue({ students: [] } as never);
+    api.fetchPendingSubmissions.mockReset();
+    api.fetchPendingSubmissions
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ ...pendingRow, submissionId: '9002', studentName: '李同学' }]);
+
+    const wrapper = mount(TeachingWorkspaceView, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+    await wrapper.findAll('button.tab')[1].trigger('click');
+    await flushPromises();
+    await wrapper.find('table.data-table tbody tr.clickable').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('暂无符合条件的提交');
+
+    await wrapper.find('[data-test="refresh-pending"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('李同学');
+    expect(api.fetchPendingSubmissions.mock.calls.length).toBeGreaterThanOrEqual(2);
+    wrapper.unmount();
+  }, 20000);
 
   it('退回时必须写明需补齐材料，且带上退回意见提交', async () => {
     const wrapper = await openDetail();
@@ -179,7 +200,8 @@ describe('TeachingWorkspaceView 审核', () => {
     const wrapper = await openDetail();
 
     await wrapper.find('textarea[placeholder="写清问题与需改进点；通过时写评语"]').setValue('完成度好');
-    await wrapper.find('[data-test="review-form"]').trigger('submit');
+    const forms = wrapper.findAll('form.paper-form');
+    await forms[forms.length - 1].trigger('submit');
     await flushPromises();
 
     expect(api.reviewSubmission).toHaveBeenCalledWith('100', '9001', {
