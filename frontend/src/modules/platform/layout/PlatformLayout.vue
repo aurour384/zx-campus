@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { SESSION_EXPIRED_EVENT } from '@/api/http';
 import { useAuthStore } from '../stores/auth';
+import { filterAccessibleMenus } from '../utils/menuSearch';
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: '系统管理员',
@@ -18,6 +19,64 @@ const menus = computed(() => (auth.user?.menus ?? []).filter((menu) => menu.path
 const roleOptions = computed(() => auth.user?.roles ?? []);
 const activeRoleName = computed(() => roleLabel(auth.user?.activeRole ?? ''));
 const switchingRole = ref(false);
+const searchQuery = ref('');
+const activeResultIndex = ref(-1);
+const searchInput = ref<HTMLInputElement | null>(null);
+const searchResults = computed(() => filterAccessibleMenus(menus.value, searchQuery.value));
+const hasSearchQuery = computed(() => searchQuery.value.trim().length > 0);
+const activeResultId = computed(() => {
+  const active = searchResults.value[activeResultIndex.value];
+  return active ? `menu-search-result-${active.id}` : undefined;
+});
+
+watch(
+  () => auth.user?.activeRole,
+  () => {
+    searchQuery.value = '';
+    activeResultIndex.value = -1;
+  },
+);
+
+function resetSearch(): void {
+  searchQuery.value = '';
+  activeResultIndex.value = -1;
+}
+
+function handleSearchInput(): void {
+  activeResultIndex.value = searchResults.value.length > 0 ? 0 : -1;
+}
+
+function handleSearchKeydown(event: KeyboardEvent): void {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    if (searchResults.value.length > 0) {
+      activeResultIndex.value = (activeResultIndex.value + 1) % searchResults.value.length;
+    }
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (searchResults.value.length > 0) {
+      activeResultIndex.value =
+        (activeResultIndex.value - 1 + searchResults.value.length) % searchResults.value.length;
+    }
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    const selected = searchResults.value[activeResultIndex.value] ?? searchResults.value[0];
+    if (selected) {
+      openSearchResult(selected);
+    }
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    resetSearch();
+    searchInput.value?.focus();
+  }
+}
+
+function openSearchResult(menu: { path: string | null }): void {
+  if (menu.path && menu.path !== route.path) {
+    void router.push(menu.path);
+  }
+  resetSearch();
+}
 
 function roleLabel(code: string): string {
   return ROLE_LABELS[code] ?? code;
@@ -91,6 +150,49 @@ onBeforeUnmount(() => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSe
             <el-option v-for="code in roleOptions" :key="code" :label="roleLabel(code)" :value="code" />
           </el-select>
           <span v-else class="user-roles">{{ activeRoleName }}</span>
+        </div>
+        <div class="header-search" role="search">
+          <input
+            ref="searchInput"
+            v-model="searchQuery"
+            class="search-input"
+            type="search"
+            placeholder="搜索当前身份可访问的菜单或功能"
+            aria-label="搜索当前身份可访问的菜单与功能"
+            role="combobox"
+            aria-controls="menu-search-results"
+            :aria-expanded="hasSearchQuery"
+            :aria-activedescendant="activeResultId"
+            autocomplete="off"
+            @input="handleSearchInput"
+            @keydown="handleSearchKeydown"
+          />
+          <div v-if="hasSearchQuery" class="search-popover">
+            <p class="search-count">{{ searchResults.length }} 项可访问结果</p>
+            <ul id="menu-search-results" class="search-results" role="listbox">
+              <li
+                v-for="(menu, index) in searchResults"
+                :id="`menu-search-result-${menu.id}`"
+                :key="menu.id"
+                role="option"
+                :aria-selected="index === activeResultIndex"
+              >
+                <button
+                  type="button"
+                  class="search-result"
+                  :class="{ active: index === activeResultIndex }"
+                  @click="openSearchResult(menu)"
+                  @mouseenter="activeResultIndex = index"
+                >
+                  <span>{{ menu.name }}</span>
+                  <code>{{ menu.path }}</code>
+                </button>
+              </li>
+              <li v-if="searchResults.length === 0" class="search-empty" role="presentation">
+                没有匹配的菜单或功能
+              </li>
+            </ul>
+          </div>
         </div>
         <el-button size="small" @click="logout">退出登录</el-button>
       </header>
@@ -180,6 +282,91 @@ onBeforeUnmount(() => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSe
   display: flex;
   align-items: baseline;
   gap: 10px;
+}
+
+.header-search {
+  position: relative;
+  flex: 1;
+  max-width: 420px;
+  margin: 0 24px;
+}
+
+.search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--zx-line);
+  border-radius: 6px;
+  background: var(--zx-paper);
+  color: var(--zx-ink);
+  font: inherit;
+}
+
+.search-input:focus {
+  border-color: var(--zx-brand);
+  outline: 2px solid rgb(64 120 255 / 18%);
+}
+
+.search-popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  padding: 6px;
+  border: 1px solid var(--zx-line);
+  border-radius: 8px;
+  background: var(--zx-paper);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+}
+
+.search-count {
+  margin: 2px 6px 6px;
+  color: var(--zx-soft);
+  font-size: 12px;
+}
+
+.search-results {
+  max-height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.search-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--zx-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-result:hover,
+.search-result.active {
+  background: rgb(64 120 255 / 10%);
+}
+
+.search-result code {
+  overflow: hidden;
+  color: var(--zx-soft);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-empty {
+  padding: 8px 10px;
+  color: var(--zx-soft);
+  font-size: 13px;
 }
 
 .user-name {
