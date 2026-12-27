@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
+import { ApiRequestError } from '@/api/http';
 import { fetchMyAssignments, fetchMyProgress, fetchSubmissionDetail, submitAssignment } from '../api/teaching';
 import type { MyAssignmentView, StudentProgressView, SubmissionDetailView, SubmissionReceiptView } from '../types';
 
@@ -112,8 +113,15 @@ async function submit(): Promise<void> {
     assignments.value = await fetchMyAssignments();
     await loadDetail();
   } catch (err) {
-    // 缺项时后端返回缺项清单；表单内容保留，补填后可直接再次提交
-    error.value = messageOf(err);
+    // 缺项时后端返回缺项清单；用交付项名称提示，表单内容保留，补填后可直接再次提交。
+    if (err instanceof ApiRequestError && err.code === 'MISSING_REQUIRED_ITEMS' && err.missingItemCodes.length > 0) {
+      const names = err.missingItemCodes.map(
+        (code) => selected.value?.items.find((item) => item.itemCode === code)?.itemName ?? code,
+      );
+      error.value = `缺少必交项：${names.join('、')}。已填内容已保留，补填后可直接再次提交。`;
+    } else {
+      error.value = messageOf(err);
+    }
   } finally {
     submitting.value = false;
   }

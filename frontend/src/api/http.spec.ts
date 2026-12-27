@@ -70,4 +70,31 @@ describe('http', () => {
     expect(listener).not.toHaveBeenCalled();
     window.removeEventListener(SESSION_EXPIRED_EVENT, listener);
   });
+
+  it('keeps missing item codes for form-level prompts', async () => {
+    http.defaults.adapter = async (config) => {
+      throw new AxiosError(
+        'Bad Request',
+        'ERR_BAD_REQUEST',
+        config as InternalAxiosRequestConfig,
+        {},
+        {
+          status: 400,
+          statusText: 'Bad Request',
+          data: {
+            code: 'MISSING_REQUIRED_ITEMS',
+            message: '缺少必交项：REQ_DOC',
+            missingItemCodes: ['REQ_DOC'],
+          },
+          headers: {},
+          config: config as InternalAxiosRequestConfig,
+        },
+      );
+    };
+
+    await expect(http.post('/teaching/assignment-batches/100/submissions', {})).rejects.toMatchObject({
+      code: 'MISSING_REQUIRED_ITEMS',
+      missingItemCodes: ['REQ_DOC'],
+    });
+  });
 });

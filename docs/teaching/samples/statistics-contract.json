@@ -4,7 +4,7 @@
   "batchNo": "AB-20261220-100",
   "receiverCount": 20,
   "submissions": [
-    { "submissionId": "7101", "studentId": "3101", "versionNo": 1, "status": "PASSED", "submittedAt": "2026-12-21T10:00:00+08:00", "firstSubmission": true },
+    { "submissionId": "7101", "studentId": "3101", "versionNo": 1, "status": "RETURNED", "submittedAt": "2026-12-21T10:00:00+08:00", "firstSubmission": true },
     { "submissionId": "7102", "studentId": "3101", "versionNo": 2, "status": "PASSED", "submittedAt": "2026-12-22T09:00:00+08:00", "firstSubmission": false },
     { "submissionId": "7103", "studentId": "3102", "versionNo": 1, "status": "PASSED", "submittedAt": "2026-12-21T10:10:00+08:00", "firstSubmission": true },
     { "submissionId": "7104", "studentId": "3103", "versionNo": 1, "status": "PASSED", "submittedAt": "2026-12-21T10:20:00+08:00", "firstSubmission": true },
