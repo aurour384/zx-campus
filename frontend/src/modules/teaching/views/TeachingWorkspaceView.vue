@@ -570,7 +570,7 @@ onMounted(async () => {
 
       <section class="panel">
         <h2>本班批次</h2>
-        <table v-if="batches.length > 0" class="data-table">
+        <table v-if="batches.length > 0" class="data-table" data-test="batch-table">
           <thead>
             <tr>
               <th>批次号</th>
@@ -700,7 +700,7 @@ onMounted(async () => {
           <p v-if="submissionDetail.latestReview" class="banner banner--info" role="status">
             该版本已有结论，再次提交会作为改判新增一轮，旧结论保留并标记被取代。
           </p>
-          <form class="paper-form" @submit.prevent="submitReview('PASSED')">
+          <form class="paper-form" data-test="review-form" @submit.prevent="submitReview('PASSED')">
             <label class="field">
               <span class="field__label">审核意见</span>
               <textarea v-model="reviewForm.comment" rows="2" placeholder="写清问题与需改进点；通过时写评语"></textarea>

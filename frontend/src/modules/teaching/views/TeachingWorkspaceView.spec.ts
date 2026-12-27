@@ -1,6 +1,7 @@
 import ElementPlus from 'element-plus';
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as directoryApi from '@/modules/academic/api/directory';
 import * as teachingApi from '../api/teaching';
 import TeachingWorkspaceView from './TeachingWorkspaceView.vue';
 
@@ -28,6 +29,7 @@ vi.mock('@/modules/academic/api/directory', () => ({
 }));
 
 const api = vi.mocked(teachingApi);
+const directory = vi.mocked(directoryApi);
 
 const batchSummary = {
   batchId: '100',
@@ -123,6 +125,10 @@ describe('TeachingWorkspaceView 审核', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    directory.fetchClasses.mockResolvedValue([
+      { classId: '1001', classCode: 'ZX-A', name: '软件1班' },
+    ] as never);
+    directory.fetchRoster.mockResolvedValue({ classId: '1001', students: [] } as never);
     api.fetchBatches.mockResolvedValue([batchSummary]);
     api.fetchBatch.mockResolvedValue({ ...batchSummary, version: 1, items: [], receivers: [] } as never);
     api.fetchPendingSubmissions.mockResolvedValue([pendingRow]);
@@ -139,8 +145,9 @@ describe('TeachingWorkspaceView 审核', () => {
   async function openDetail() {
     const wrapper = mount(TeachingWorkspaceView, { global: { plugins: [ElementPlus] } });
     await flushPromises();
-    const tables = wrapper.findAllComponents({ name: 'ElTable' });
-    tables[0].vm.$emit('row-click', batchSummary);
+    await wrapper.findAll('.tab')[1].trigger('click');
+    await flushPromises();
+    await wrapper.find('[data-test="batch-table"] tbody tr').trigger('click');
     await flushPromises();
     await wrapper.find('[data-test="open-submission"]').trigger('click');
     await flushPromises();
@@ -172,7 +179,7 @@ describe('TeachingWorkspaceView 审核', () => {
     const wrapper = await openDetail();
 
     await wrapper.find('textarea[placeholder="写清问题与需改进点；通过时写评语"]').setValue('完成度好');
-    await wrapper.find('[data-test="review-pass"]').trigger('click');
+    await wrapper.find('[data-test="review-form"]').trigger('submit');
     await flushPromises();
 
     expect(api.reviewSubmission).toHaveBeenCalledWith('100', '9001', {

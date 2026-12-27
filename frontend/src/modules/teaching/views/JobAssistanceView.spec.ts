@@ -131,7 +131,7 @@ describe('JobAssistanceView 求职材料与岗位', () => {
     await flushPromises();
 
     await wrapper.find('textarea[data-test="job-requirement"]').setValue('Java 基础与 SQL');
-    await wrapper.find('[data-test="match-job"]').trigger('click');
+    await wrapper.find('form').trigger('submit');
     await flushPromises();
 
     expect(api.matchJob).toHaveBeenCalledWith(

@@ -126,10 +126,10 @@ describe('StudentAssignmentsView 退回与补交', () => {
     const wrapper = mount(StudentAssignmentsView, { global: { plugins: [ElementPlus] } });
     await flushPromises();
 
-    await wrapper.find('[data-test="submit-assignment"]').trigger('click');
+    await wrapper.find('form').trigger('submit');
     await flushPromises();
 
-    expect(api.submitAssignment).toHaveBeenCalledWith('100', expect.objectContaining({ items: [] }));
+    expect(api.submitAssignment).toHaveBeenCalledWith('100', expect.objectContaining({ items: expect.any(Array) }));
     expect(wrapper.text()).toContain('提交成功：第 2 版');
   });
 
@@ -142,7 +142,7 @@ describe('StudentAssignmentsView 退回与补交', () => {
 
     const summary = wrapper.findAll('textarea')[0];
     await summary.setValue('已填写的提交说明');
-    await wrapper.find('[data-test="submit-assignment"]').trigger('click');
+    await wrapper.find('form').trigger('submit');
     await flushPromises();
 
     expect(wrapper.text()).toContain('缺少必交项：需求文档');

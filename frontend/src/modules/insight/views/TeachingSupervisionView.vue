@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useAuthStore } from '@/modules/platform/stores/auth';
 import { ElMessage } from 'element-plus';
 import {
   createTeachingIssue,
+  fetchEvidenceReferences,
   fetchTeachingIssueDetail,
   fetchTeachingIssues,
   reviewTeachingIssue,
   submitTeachingEvidence,
+  type EvidenceReference,
 } from '../api/teachingSupervision';
 import type {
   CreateTeachingIssuePayload,
@@ -79,8 +82,8 @@ const RECORD_LABELS: Record<string, string> = {
   TEACHING_SESSION: '排课场次',
   LESSON_PLAN: '教案（旧）',
   TEACHING_RECORD: '授课记录（旧）',
-  SUBMISSION_VERSION: '提交版本（旧）',
-  FEEDBACK: '反馈（旧）',
+  SUBMISSION_VERSION: '提交版本',
+  FEEDBACK: '反馈',
   SESSION_RECORD: '场次记录（旧）',
 };
 
@@ -93,11 +96,57 @@ const RECORD_OPTIONS = [
   { value: 'RESOURCE', label: RECORD_LABELS.RESOURCE },
   { value: 'CLASS', label: RECORD_LABELS.CLASS },
   { value: 'TEACHING_SESSION', label: RECORD_LABELS.TEACHING_SESSION },
+  { value: 'SUBMISSION_VERSION', label: RECORD_LABELS.SUBMISSION_VERSION },
+  { value: 'FEEDBACK', label: RECORD_LABELS.FEEDBACK },
 ];
 
 function recordLabel(value: string): string {
   return RECORD_LABELS[value] ?? value;
 }
+
+/** 乙侧证据引用下拉的取值：referenceNo 直接写入 recordRef / evidenceRef。 */
+const refs = ref<EvidenceReference[]>([]);
+const refsLoading = ref(false);
+const refsError = ref('');
+const createRefNo = ref('');
+const evidenceRefNo = ref('');
+
+async function loadEvidenceReferences(): Promise<void> {
+  if (refsLoading.value) {
+    return;
+  }
+  refsLoading.value = true;
+  refsError.value = '';
+  try {
+    refs.value = await fetchEvidenceReferences({ limit: 50 });
+  } catch (err) {
+    refsError.value = messageOf(err);
+  } finally {
+    refsLoading.value = false;
+  }
+}
+
+function evidenceRefLabel(item: EvidenceReference): string {
+  const title = item.title ? ` · ${item.title}` : '';
+  return `${item.referenceNo}（${recordLabel(item.recordType)}）${title}`;
+}
+
+function applyCreateReference(): void {
+  const picked = refs.value.find((item) => item.referenceNo === createRefNo.value);
+  if (picked) {
+    createForm.recordType = picked.recordType;
+    createForm.recordRef = picked.referenceNo;
+  }
+}
+
+function applyEvidenceReference(): void {
+  if (evidenceRefNo.value) {
+    evidenceForm.evidenceRef = evidenceRefNo.value;
+  }
+}
+
+const auth = useAuthStore();
+const isAdmin = computed(() => auth.user?.activeRole === 'ADMIN');
 
 const CLOSE_TYPE_LABELS: Record<string, string> = {
   IMPROVED: '已办结（改进完成）',
@@ -315,13 +364,14 @@ async function doReview(decision: ReviewTeachingIssuePayload['decision']): Promi
 
 onMounted(() => {
   void loadIssues();
+  void loadEvidenceReferences();
 });
 </script>
 
 <template>
   <header class="page__head">
     <h1 class="page__title">教学监督与改进</h1>
-    <p class="page__lede">管理者指派改进、教师提交证据、复核办结；引用甲/乙/丁模块记录。</p>
+    <p class="page__lede">管理者指派改进、教师提交证据、复核办结；引用甲/乙/丁模块记录（含乙侧证据引用）。</p>
   </header>
 
 
@@ -329,9 +379,8 @@ onMounted(() => {
     <div class="page-head">
       <div class="title-row">
         <h1 class="page-title">教学监督与改进</h1>
-        <el-tag type="info" effect="plain" size="small">证据引用待接入甲/乙/丁模块</el-tag>
       </div>
-      <el-button type="primary" @click="openCreate">新建问题</el-button>
+      <el-button v-if="isAdmin" type="primary" @click="openCreate">新建问题</el-button>
     </div>
 
     <div class="filter-bar">
@@ -447,6 +496,10 @@ onMounted(() => {
               <el-select v-model="evidenceForm.evidenceType" class="evidence-select">
                 <el-option v-for="(label, value) in EVIDENCE_TYPE_LABELS" :key="value" :label="label" :value="value" />
               </el-select>
+              <el-select v-model="evidenceRefNo" class="ref-select" clearable filterable :loading="refsLoading"
+                placeholder="从乙侧证据引用选择（可选）" @change="applyEvidenceReference">
+                <el-option v-for="item in refs" :key="item.referenceNo" :label="evidenceRefLabel(item)" :value="item.referenceNo" />
+              </el-select>
               <el-input v-model="evidenceForm.evidenceRef" class="flex-input" placeholder="记录或文件引用，如 lesson-plan-v2" />
               <el-input v-model="evidenceForm.operator" class="operator-input" placeholder="提交老师" />
             </div>
@@ -456,7 +509,7 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="action-block">
+          <div v-if="isAdmin" class="action-block">
             <h3 class="action-title">管理者核对</h3>
             <div class="action-row">
               <el-input v-model="reviewOperator" class="operator-input" placeholder="复核人账号" />
@@ -498,6 +551,13 @@ onMounted(() => {
             <el-option v-for="item in RECORD_OPTIONS" :key="item.value" :label="`${item.label} ${item.value}`" :value="item.value" />
           </el-select>
           <el-input v-model="createForm.recordRef" class="flex-input" placeholder="甲侧主数据 id，如 BP-20261225-001 / 5007 / 4001 / 5003" />
+        </label>
+        <label class="form-item">
+          <span class="form-label">乙侧证据引用</span>
+          <el-select v-model="createRefNo" class="flex-input" clearable filterable :loading="refsLoading"
+            placeholder="从乙侧提交版本/批改结论/授课记录选择（可选）" @change="applyCreateReference">
+            <el-option v-for="item in refs" :key="item.referenceNo" :label="evidenceRefLabel(item)" :value="item.referenceNo" />
+          </el-select>
         </label>
         <label class="form-item">
           <span class="form-label">负责老师</span>

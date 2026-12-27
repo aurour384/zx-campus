@@ -73,7 +73,7 @@ describe('ClassQuestionsView 课堂疑问', () => {
     expect(wrapper.find('[data-test="my-question-list"]').text()).toContain('可重复读为什么仍会幻读');
 
     await wrapper.find('textarea[data-test="question-content"]').setValue('索引为什么会失效');
-    await wrapper.find('[data-test="submit-question"]').trigger('click');
+    await wrapper.find('form').trigger('submit');
     await flushPromises();
 
     expect(api.askQuestion).toHaveBeenCalledWith(
@@ -103,8 +103,7 @@ describe('ClassQuestionsView 课堂疑问', () => {
       expect.objectContaining({ classId: '1001' }),
     );
 
-    const table = wrapper.findAllComponents({ name: 'ElTable' })[0];
-    table.vm.$emit('row-click', question());
+    await wrapper.find('[data-test="question-table"] tbody tr').trigger('click');
     await flushPromises();
 
     expect(wrapper.find('[data-test="question-detail"]').text()).toContain('可重复读为什么仍会幻读');
@@ -120,8 +119,7 @@ describe('ClassQuestionsView 课堂疑问', () => {
     await flushPromises();
 
     expect(api.fetchClassQuestions).toHaveBeenCalled();
-    const table = wrapper.findAllComponents({ name: 'ElTable' })[0];
-    table.vm.$emit('row-click', question());
+    await wrapper.find('[data-test="question-table"] tbody tr').trigger('click');
     await flushPromises();
 
     expect(wrapper.find('[data-test="question-detail"]').exists()).toBe(true);

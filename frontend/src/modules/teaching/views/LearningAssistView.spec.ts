@@ -116,7 +116,7 @@ describe('LearningAssistView 学习与求职辅助', () => {
     const wrapper = mountAs('STUDENT');
     await flushPromises();
 
-    await wrapper.findAll('.el-tabs__item')[1].trigger('click');
+    await wrapper.findAll('[data-test="learning-tabs"] button')[1].trigger('click');
     await flushPromises();
 
     await wrapper.find('[data-test="submit-interview"]').trigger('click');
