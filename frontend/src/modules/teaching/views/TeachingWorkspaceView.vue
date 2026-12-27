@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue';
+import { onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { fetchClasses, fetchRoster } from '@/modules/academic/api/directory';
 import type { ClassView, StudentView } from '@/modules/academic/types';
 import {
@@ -114,6 +114,12 @@ watch(
     }
   },
 );
+
+watch(activeTab, (tab) => {
+  if (tab === 'batch') {
+    void refreshBatchArea();
+  }
+});
 
 async function saveSession(): Promise<void> {
   error.value = '';
@@ -275,6 +281,21 @@ async function loadPending(): Promise<void> {
   }
 }
 
+/** 学生新提交后，教师回到本页或切回待审页签时主动刷新，避免列表停留在旧快照。 */
+async function refreshBatchArea(): Promise<void> {
+  if (!selectedClassId.value) return;
+  await loadBatches();
+  if (selectedBatch.value) {
+    await selectBatch(selectedBatch.value.batchId);
+  }
+}
+
+function handleVisibilityChange(): void {
+  if (document.visibilityState === 'visible' && activeTab.value === 'batch') {
+    void refreshBatchArea();
+  }
+}
+
 async function saveDue(): Promise<void> {
   if (!selectedBatch.value) return;
   error.value = '';
@@ -360,12 +381,17 @@ async function submitReview(decision: SubmissionReviewRequest['decision']): Prom
 }
 
 onMounted(async () => {
+  document.addEventListener('visibilitychange', handleVisibilityChange);
   try {
     await loadClasses();
     await loadBatches();
   } catch (err) {
     error.value = messageOf(err);
   }
+});
+
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 </script>
 
@@ -570,7 +596,7 @@ onMounted(async () => {
 
       <section class="panel">
         <h2>本班批次</h2>
-        <table v-if="batches.length > 0" class="data-table" data-test="batch-table">
+        <table v-if="batches.length > 0" class="data-table">
           <thead>
             <tr>
               <th>批次号</th>
@@ -613,12 +639,15 @@ onMounted(async () => {
 
         <div class="row-between">
           <h3 class="sub-title">提交记录</h3>
-          <select v-model="pendingStatus" @change="loadPending">
-            <option value="SUBMITTED">待审</option>
-            <option value="RETURNED">已退回</option>
-            <option value="PASSED">已通过</option>
-            <option value="">全部</option>
-          </select>
+          <div class="pending-actions">
+            <select v-model="pendingStatus" @change="loadPending">
+              <option value="SUBMITTED">待审</option>
+              <option value="RETURNED">已退回</option>
+              <option value="PASSED">已通过</option>
+              <option value="">全部</option>
+            </select>
+            <button type="button" class="btn btn--ghost" data-test="refresh-pending" @click="refreshBatchArea">刷新</button>
+          </div>
         </div>
         <table v-if="pending.length > 0" class="data-table">
           <thead>
@@ -700,7 +729,7 @@ onMounted(async () => {
           <p v-if="submissionDetail.latestReview" class="banner banner--info" role="status">
             该版本已有结论，再次提交会作为改判新增一轮，旧结论保留并标记被取代。
           </p>
-          <form class="paper-form" data-test="review-form" @submit.prevent="submitReview('PASSED')">
+          <form class="paper-form" @submit.prevent="submitReview('PASSED')">
             <label class="field">
               <span class="field__label">审核意见</span>
               <textarea v-model="reviewForm.comment" rows="2" placeholder="写清问题与需改进点；通过时写评语"></textarea>
@@ -756,6 +785,12 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   margin-top: 16px;
+}
+
+.pending-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .item-row {
