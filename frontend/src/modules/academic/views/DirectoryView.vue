@@ -17,9 +17,7 @@ import type { ClassView, RosterView, StudentView, TeacherView } from '../types';
 
 const auth = useAuthStore();
 /** TEACHER 只能读班级与名册，教师建档、学生档案等管理接口仅 ADMIN 放行。 */
-const isAdmin = computed(
-  () => auth.user?.activeRole === 'ADMIN' || (auth.user?.roles ?? []).includes('ADMIN'),
-);
+const isAdmin = computed(() => auth.user?.activeRole === 'ADMIN');
 
 const teachers = ref<TeacherView[]>([]);
 const classes = ref<ClassView[]>([]);

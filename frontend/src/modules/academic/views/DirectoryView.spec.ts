@@ -161,6 +161,22 @@ describe('DirectoryView', () => {
     expect(api.fetchUnassignedStudents).not.toHaveBeenCalled();
     expect(api.fetchRoster).toHaveBeenCalledWith('1001');
     expect(wrapper.find('[data-test="submit-teacher"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="submit-class"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="submit-student"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('当前角色仅可查看班级名册');
+    expect(wrapper.text()).toContain('S3001');
+    expect(wrapper.text()).toContain('陈思宁');
+  });
+
+  it('treats multi-role account with non-admin active role as teacher', async () => {
+    const auth = useAuthStore();
+    auth.user = { ...adminUser, roles: ['ADMIN', 'TEACHER'], activeRole: 'TEACHER' };
+    const wrapper = mount(DirectoryView);
+    await flushPromises();
+
+    expect(api.fetchTeachers).not.toHaveBeenCalled();
+    expect(api.fetchClasses).toHaveBeenCalled();
+    expect(api.fetchRoster).toHaveBeenCalledWith('1001');
+    expect(wrapper.find('[data-test="submit-teacher"]').exists()).toBe(false);
   });
 });
