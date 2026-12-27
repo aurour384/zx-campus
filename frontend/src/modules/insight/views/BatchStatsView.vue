@@ -381,27 +381,6 @@ onMounted(() => {
       </div>
 
       <div v-else-if="stats" class="panel">
-        <div class="todo-row" aria-label="管理待办">
-          <div class="todo-title">管理待办</div>
-          <div class="todo-cards">
-            <button type="button" class="todo-card" @click="selectStatus('PENDING_REVIEW')">
-              <span class="todo-label">待批</span>
-              <span class="todo-value">{{ stats.pendingReviewCount }}<span class="stat-unit">人</span></span>
-              <span class="todo-hint">当前批次待审核 · 点击看名单</span>
-            </button>
-            <div class="todo-card todo-card-static">
-              <span class="todo-label">补交</span>
-              <span class="todo-value">{{ stats.resubmissionCount }}<span class="stat-unit">次</span></span>
-              <span class="todo-hint">当前批次退回后重新提交 · 单列，不计入改进</span>
-            </div>
-            <button type="button" class="todo-card" @click="focusImprovements">
-              <span class="todo-label">改进</span>
-              <span class="todo-value">{{ improvementCounts.open }}<span class="stat-unit">项</span></span>
-              <span class="todo-hint">未办结改进任务（按下方改进筛选统计）· 点击看名单</span>
-            </button>
-          </div>
-        </div>
-
         <div class="status-tabs" role="tablist" aria-label="按状态筛选名单">
           <button
             v-for="tab in statusTabs"
@@ -487,6 +466,34 @@ onMounted(() => {
         </template>
       </div>
     </template>
+
+    <div class="panel todo-panel">
+      <div class="todo-row" aria-label="管理待办">
+        <div class="todo-title">管理待办</div>
+        <div class="todo-cards">
+          <template v-if="stats">
+            <button type="button" class="todo-card" @click="selectStatus('PENDING_REVIEW')">
+              <span class="todo-label">待批</span>
+              <span class="todo-value">{{ stats.pendingReviewCount }}<span class="stat-unit">人</span></span>
+              <span class="todo-hint">当前批次待审核 · 点击看名单</span>
+            </button>
+            <div class="todo-card todo-card-static">
+              <span class="todo-label">补交</span>
+              <span class="todo-value">{{ stats.resubmissionCount }}<span class="stat-unit">次</span></span>
+              <span class="todo-hint">当前批次退回后重新提交 · 单列，不计入改进</span>
+            </div>
+          </template>
+          <button type="button" class="todo-card" @click="focusImprovements">
+            <span class="todo-label">改进</span>
+            <span class="todo-value">{{ improvementCounts.open }}<span class="stat-unit">项</span></span>
+            <span class="todo-hint">未办结改进任务（独立于批次统计，按下方改进筛选统计）· 点击看名单</span>
+          </button>
+        </div>
+      </div>
+      <p v-if="!stats" class="improvement-rule improvement-degrade-hint">
+        当前无法读取批次统计（{{ batchesError || statsError || '暂无批次' }}），已跳过待批/补交统计；「改进」待办来自丙02 未办结问题，仍可按班级、课程筛选查看。
+      </p>
+    </div>
 
     <section ref="improvementPanel" class="panel improvement-panel">
       <div class="improvement-head">
