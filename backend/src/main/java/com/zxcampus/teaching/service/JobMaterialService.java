@@ -199,24 +199,7 @@ public class JobMaterialService {
     @Transactional
     public JobMatchView match(PlatformUserPrincipal principal, JobMatchRequest request) {
         TeachingAccess.StudentIdentity me = access.requireStudent(principal);
-        List<JobMaterialEntity> selected = new ArrayList<>();
-        Set<Long> seen = new LinkedHashSet<>();
-        for (String materialIdText : request.materialIds()) {
-            Long materialId = TeachingIds.parse(materialIdText, "materialId");
-            if (!seen.add(materialId)) {
-                continue;
-            }
-            JobMaterialEntity material = materialMapper.selectById(materialId);
-            if (material == null || !me.studentId().equals(material.getStudentId())
-                    || material.getRemovedAt() != null) {
-                throw TeachingAccess.forbidden("MATERIAL_NOT_SELECTED",
-                        "所选材料不存在或已移除，请刷新后重新选择");
-            }
-            selected.add(material);
-        }
-        if (selected.isEmpty()) {
-            throw ApiException.badRequest("VALIDATION_ERROR", "至少选择一项材料（仅使用选定材料）");
-        }
+        List<JobMaterialEntity> selected = requireSelectedMaterials(me.studentId(), request.materialIds());
         Long positionId = TeachingIds.parseOptional(request.positionId(), "positionId");
         String jobRequirement = TeachingIds.blankToNull(request.jobRequirement());
         JobPositionEntity position = positionId == null ? null : positionService.requireEnabled(String.valueOf(positionId));
@@ -230,6 +213,32 @@ public class JobMaterialService {
                 position == null ? null : String.valueOf(position.getId()),
                 jobRequirement, labels, null));
         return toMatchView(result);
+    }
+
+    /**
+     * 校验本次选用的材料：必须属于当前学生且未被移除，按入参顺序去重。
+     * 岗位匹配与 3.16 其他辅助服务（答疑/面试/简历）共用同一口径。
+     */
+    public List<JobMaterialEntity> requireSelectedMaterials(Long studentId, List<String> materialIds) {
+        List<JobMaterialEntity> selected = new ArrayList<>();
+        Set<Long> seen = new LinkedHashSet<>();
+        for (String materialIdText : materialIds) {
+            Long materialId = TeachingIds.parse(materialIdText, "materialId");
+            if (!seen.add(materialId)) {
+                continue;
+            }
+            JobMaterialEntity material = materialMapper.selectById(materialId);
+            if (material == null || !studentId.equals(material.getStudentId())
+                    || material.getRemovedAt() != null) {
+                throw TeachingAccess.forbidden("MATERIAL_NOT_SELECTED",
+                        "所选材料不存在或已移除，请刷新后重新选择");
+            }
+            selected.add(material);
+        }
+        if (selected.isEmpty()) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "至少选择一项材料（仅使用选定材料）");
+        }
+        return selected;
     }
 
     /** 本人的求职辅助结果（只返回本人，按时间倒序）。 */

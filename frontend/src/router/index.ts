@@ -70,6 +70,12 @@ const router = createRouter({
           meta: { title: '求职材料与岗位' },
         },
         {
+          path: 'teaching/learning-assistance',
+          name: 'teaching-learning-assistance',
+          component: () => import('@/modules/teaching/views/LearningAssistView.vue'),
+          meta: { title: '学习与求职辅助' },
+        },
+        {
           path: 'teaching/lesson-prep',
           name: 'teaching-lesson-prep',
           component: () => import('@/modules/teaching/views/LessonPrepView.vue'),

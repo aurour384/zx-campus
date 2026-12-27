@@ -7,6 +7,7 @@ import type {
   JobMaterialCandidateView,
   JobMaterialView,
   JobPositionView,
+  LearningAssistRecordView,
   LessonMaterialRequest,
   MyAssignmentView,
   PendingSubmissionView,
@@ -360,5 +361,35 @@ export async function fetchLessonReviews(prepId: string): Promise<LessonPrepRevi
   const { data } = await http.get<LessonPrepReviewView[]>(
     `/teaching/lesson-preps/${encodeURIComponent(prepId)}/reviews`,
   );
+  return data;
+}
+
+export type LearningAssistServiceType = 'qa' | 'interview' | 'resume';
+
+export interface LearningAssistAskRequest {
+  materialIds: string[];
+  inputText?: string;
+  positionId?: string;
+  jobRequirement?: string;
+}
+
+/** 3.16 学习答疑 / 模拟面试 / 简历辅助：服务结果由丙07 提供，只返回本人。 */
+export async function askLearningAssist(
+  serviceType: LearningAssistServiceType,
+  request: LearningAssistAskRequest,
+): Promise<LearningAssistRecordView> {
+  const { data } = await http.post<LearningAssistRecordView>(
+    `/teaching/learning-assistance/${serviceType}`,
+    request,
+  );
+  return data;
+}
+
+export async function fetchLearningAssistRecords(
+  serviceType?: string,
+): Promise<LearningAssistRecordView[]> {
+  const { data } = await http.get<LearningAssistRecordView[]>('/teaching/learning-assistance/records', {
+    params: serviceType ? { serviceType } : undefined,
+  });
   return data;
 }

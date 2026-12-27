@@ -273,12 +273,17 @@ public class AssignmentSubmissionService {
                 null, null, decision);
     }
 
+    /**
+     * 待审/已审提交列表：教师按班级范围，管理员全量（丙01 管理待办与统计）。
+     */
     public List<PendingSubmissionView> listForTeacher(
             PlatformUserPrincipal principal, String batchIdText, String statusText) {
-        Long teacherId = access.requireTeacher(principal);
+        access.requireTeacherOrAdmin(principal);
         Long batchId = TeachingIds.parse(batchIdText, "batchId");
         AssignmentBatchEntity batch = requireBatch(batchId);
-        access.requireClassTeacher(principal, batch.getClassId());
+        if (!access.isAdmin(principal)) {
+            access.requireClassTeacher(principal, batch.getClassId());
+        }
 
         String status = TeachingIds.blankToNull(statusText);
         if (status != null && !Set.of("SUBMITTED", "RETURNED", "PASSED").contains(status.toUpperCase())) {
@@ -315,8 +320,10 @@ public class AssignmentSubmissionService {
                 throw TeachingAccess.forbidden("NOT_SUBMISSION_OWNER", "只能查看本人的提交记录");
             }
         } else {
-            access.requireTeacher(principal);
-            access.requireClassTeacher(principal, batch.getClassId());
+            access.requireTeacherOrAdmin(principal);
+            if (!access.isAdmin(principal)) {
+                access.requireClassTeacher(principal, batch.getClassId());
+            }
         }
 
         Map<Long, BatchItemEntity> itemById = new HashMap<>();

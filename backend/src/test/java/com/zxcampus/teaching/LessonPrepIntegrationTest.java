@@ -52,6 +52,10 @@ class LessonPrepIntegrationTest {
         jdbcTemplate.update("DELETE FROM academic_lesson_review");
         jdbcTemplate.update("DELETE FROM academic_lesson_material");
         jdbcTemplate.update("DELETE FROM academic_lesson_prep");
+        // 先清作业提交子表，避免前序测试类 seed 的提交记录引用 assignment_batch_item 阻塞清理。
+        jdbcTemplate.update("DELETE FROM assignment_submission_item");
+        jdbcTemplate.update("DELETE FROM submission_review");
+        jdbcTemplate.update("DELETE FROM assignment_submission");
         jdbcTemplate.update("DELETE FROM assignment_batch_item");
         jdbcTemplate.update("DELETE FROM assignment_batch_receiver");
         jdbcTemplate.update("DELETE FROM assignment_batch");
