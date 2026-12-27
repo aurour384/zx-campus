@@ -74,8 +74,10 @@ public class BatchStatService {
             OffsetDateTime firstReviewAt = firstReviewDecidedAt(receiver);
             if (firstReviewAt != null) {
                 OffsetDateTime firstSubmittedAt = firstSubmittedAt(receiver);
-                firstReviewMinutesSum += Duration.between(firstSubmittedAt, firstReviewAt).toMinutes();
-                reviewedStudentCount++;
+                if (firstSubmittedAt != null) {
+                    firstReviewMinutesSum += Math.max(0, Duration.between(firstSubmittedAt, firstReviewAt).toMinutes());
+                    reviewedStudentCount++;
+                }
             }
         }
 

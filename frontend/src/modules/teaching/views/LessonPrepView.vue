@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { ApiRequestError } from '@/api/http';
 import { fetchClasses } from '@/modules/academic/api/directory';
 import type { ClassView } from '@/modules/academic/types';
+import { useAuthStore } from '@/modules/platform/stores/auth';
 import {
   confirmLessonPrep,
   createLessonPrep,
@@ -12,6 +13,7 @@ import {
   uploadLessonMaterial,
 } from '../api/teaching';
 import type { LessonPrepMaterialView, LessonPrepReviewView, LessonPrepView } from '../types';
+import { uploadFile as uploadPlatformFile } from '@/modules/platform/api/files';
 
 const MATERIAL_TYPES = [
   { value: 'LESSON_PLAN', label: '教案' },
@@ -33,9 +35,12 @@ const allReviews = ref<LessonPrepReviewView[]>([]);
 const error = ref('');
 const notice = ref('');
 const loading = ref(false);
+const auth = useAuthStore();
+/** 备课确认的写操作只对任课教师开放；管理员看只读记录（A11）。 */
+const isTeacher = computed(() => auth.user?.activeRole === 'TEACHER');
 
 const createForm = reactive({ title: '第一次备课', requiredTypes: ['LESSON_PLAN', 'SLIDE'] as string[] });
-const uploadForm = reactive({ materialType: 'LESSON_PLAN', fileName: '', fileId: '' });
+const uploadForm = reactive({ materialType: 'LESSON_PLAN', fileName: '', file: null as File | null });
 
 function labelOf(type: string): string {
   return MATERIAL_TYPES.find((item) => item.value === type)?.label ?? type;
@@ -98,26 +103,35 @@ async function createPrep(): Promise<void> {
   }
 }
 
+function onFilePicked(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0] ?? null;
+  uploadForm.file = file;
+  uploadForm.fileName = file ? file.name : '';
+}
+
+/** 先把文件真实传到平台文件库（拿 fileId），再把备课资料登记到备课包上。 */
 async function uploadMaterial(): Promise<void> {
   if (!prep.value) {
     return;
   }
-  if (!uploadForm.fileName.trim()) {
-    error.value = '请填写资料文件名';
+  if (!uploadForm.file) {
+    error.value = '请先选择要上传的文件';
     return;
   }
   loading.value = true;
   error.value = '';
   notice.value = '';
   try {
+    const stored = await uploadPlatformFile(uploadForm.file, 'LESSON_MATERIAL', selectedClassId.value);
     prep.value = await uploadLessonMaterial(prep.value.id, {
       materialType: uploadForm.materialType,
-      fileName: uploadForm.fileName.trim(),
-      fileId: uploadForm.fileId.trim() || undefined,
+      fileName: uploadForm.file.name,
+      fileId: stored.fileId,
     });
+    notice.value = `资料已上传（附件 ${stored.fileId}），可继续上传或送审`;
+    uploadForm.file = null;
     uploadForm.fileName = '';
-    uploadForm.fileId = '';
-    notice.value = '资料已上传，可继续上传或送审';
   } catch (err) {
     error.value = messageOf(err);
   } finally {
@@ -223,7 +237,8 @@ onMounted(loadClasses);
 
     <section v-if="!prep" class="panel">
       <h2>新建备课包</h2>
-      <form class="paper-form" @submit.prevent="createPrep">
+      <p v-if="!isTeacher" class="empty">备课确认由任课教师执行；管理员可查看记录，不能新建或送审。</p>
+      <form v-else class="paper-form" @submit.prevent="createPrep">
         <label class="field">
           <span class="field__label">备课标题</span>
           <input v-model="createForm.title" placeholder="如：第一次备课" data-test="create-title" />
@@ -253,16 +268,31 @@ onMounted(loadClasses);
           <span v-if="prep.confirmedAt"> · 确认时间 {{ prep.confirmedAt }}</span>
         </p>
         <div class="actions">
-          <button type="button" class="btn btn--primary" :disabled="loading || !canResubmit()" data-test="submit-prep" @click="submitPrep">
+          <button
+            v-if="isTeacher"
+            type="button"
+            class="btn btn--primary"
+            :disabled="loading || !canResubmit()"
+            data-test="submit-prep"
+            @click="submitPrep"
+          >
             送审
           </button>
-          <button type="button" class="btn" :disabled="loading || prep.status !== 'SUBMITTED'" data-test="confirm-prep" @click="confirmPrep">
+          <button
+            v-if="isTeacher"
+            type="button"
+            class="btn"
+            :disabled="loading || prep.status !== 'SUBMITTED'"
+            data-test="confirm-prep"
+            @click="confirmPrep"
+          >
             确认归档
           </button>
+          <span v-if="!isTeacher" class="empty">管理员只读：送审与归档由任课教师完成。</span>
         </div>
       </section>
 
-      <section class="panel">
+      <section v-if="isTeacher" class="panel">
         <h2>上传资料</h2>
         <div class="upload-row">
           <label class="field">
@@ -272,15 +302,20 @@ onMounted(loadClasses);
             </select>
           </label>
           <label class="field field--grow">
-            <span class="field__label">文件名</span>
-            <input v-model="uploadForm.fileName" placeholder="如 第一版课件.pptx" />
+            <span class="field__label">选择文件</span>
+            <input type="file" data-test="lesson-file" @change="onFilePicked" />
           </label>
           <label class="field field--grow">
-            <span class="field__label">附件登记编号（可选）</span>
-            <input v-model="uploadForm.fileId" placeholder="仅登记，不校验文件" />
+            <span class="field__label">文件名</span>
+            <input v-model="uploadForm.fileName" readonly placeholder="选择文件后自动带出" />
           </label>
           <button type="button" class="btn" :disabled="loading" data-test="upload-material" @click="uploadMaterial">上传</button>
         </div>
+        <p class="meta">文件先上传到平台文件库并登记附件编号，再挂到备课包上；同一类型多版本会保留。</p>
+      </section>
+      <section v-else class="panel">
+        <h2>上传资料</h2>
+        <p class="empty">管理员只读：资料上传由任课教师完成。</p>
       </section>
 
       <div class="grid">
