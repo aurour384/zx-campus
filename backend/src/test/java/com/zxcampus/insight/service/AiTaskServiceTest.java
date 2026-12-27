@@ -2,10 +2,14 @@ package com.zxcampus.insight.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.zxcampus.common.api.ApiException;
 import com.zxcampus.insight.port.AiTask;
 import com.zxcampus.insight.port.AiTaskHandler;
+import com.zxcampus.insight.port.AiTaskRepository;
 import com.zxcampus.insight.port.AiTaskStatus;
 import com.zxcampus.insight.port.AiTaskType;
 import java.time.Clock;
@@ -18,6 +22,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -25,6 +30,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 
 class AiTaskServiceTest {
 
@@ -78,6 +85,44 @@ class AiTaskServiceTest {
         executor.runNext();
         assertThat(ran).isTrue();
         assertThat(repository.claimedOrder()).containsExactly(first.id(), third.id());
+    }
+
+    @Test
+    void duplicateKeyConflictReusesActiveTaskWhenVisible() {
+        // 并发入队撞唯一键后，如果此时能读到在途任务（赢家已提交），直接复用该任务，不再入队/调度第二次
+        LocalDateTime now = LocalDateTime.now(clock);
+        AiTask active = new AiTask(77L, AiTaskType.AI_INVOCATION, "500", 1, AiTaskStatus.RUNNING,
+                null, null, null, now, now, now.plusSeconds(60), null);
+        AiTaskRepository repo = mock(AiTaskRepository.class);
+        when(repo.findActive(AiTaskType.AI_INVOCATION, "500")).thenReturn(Optional.empty(), Optional.of(active));
+        when(repo.nextTaskNo(AiTaskType.AI_INVOCATION, "500")).thenReturn(0);
+        when(repo.save(any())).thenThrow(new DuplicateKeyException("uk_ai_task_active"));
+        ManualExecutor exec = new ManualExecutor();
+        AiTaskService svc = new AiTaskService(repo, exec, null, Duration.ofSeconds(60), clock);
+
+        AiTask task = svc.enqueue(AiTaskType.AI_INVOCATION, "500", null);
+
+        assertThat(task.id()).isEqualTo(77L);
+        assertThat(task.taskNo()).isEqualTo(1);
+        assertThat(exec.submitted()).isEmpty();
+    }
+
+    @Test
+    void duplicateKeyConflictWithoutVisibleActiveTaskReturnsConflictInsteadOfServerError() {
+        // 并发入队撞唯一键且赢家事务尚未提交（当前事务读不到在途任务）时返回 409 AI_TASK_IN_FLIGHT，而不是 500
+        AiTaskRepository repo = mock(AiTaskRepository.class);
+        when(repo.findActive(AiTaskType.AI_INVOCATION, "600")).thenReturn(Optional.empty());
+        when(repo.nextTaskNo(AiTaskType.AI_INVOCATION, "600")).thenReturn(0);
+        when(repo.save(any())).thenThrow(new DuplicateKeyException("uk_ai_task_ref_no"));
+        ManualExecutor exec = new ManualExecutor();
+        AiTaskService svc = new AiTaskService(repo, exec, null, Duration.ofSeconds(60), clock);
+
+        assertThatThrownBy(() -> svc.enqueue(AiTaskType.AI_INVOCATION, "600", null))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(ex.getCode()).isEqualTo("AI_TASK_IN_FLIGHT");
+                });
+        assertThat(exec.submitted()).isEmpty();
     }
 
     @Test

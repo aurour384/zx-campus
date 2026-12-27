@@ -94,7 +94,13 @@ public class AiTaskService {
         try {
             saved = repository.save(AiTask.queued(taskType, bizRef, taskNo, params, LocalDateTime.now(clock)));
         } catch (DuplicateKeyException ex) {
-            return repository.findActive(taskType, bizRef).orElseThrow(() -> ex);
+            // 并发重复入队（如两个并发 retry）同时通过上面的 findActive 后，后者会撞 uk_ai_task_active /
+            // uk_ai_task_ref_no。此时赢家的事务可能尚未提交，当前事务读不到在途任务；不能把原始
+            // DuplicateKeyException 抛成 500：能读到在途任务就复用（幂等，不重复执行），读不到则按
+            // 「已有在途任务」返回 409，由调用方稍后刷新任务状态或重试。
+            return repository.findActive(taskType, bizRef)
+                    .orElseThrow(() -> ApiException.conflict("AI_TASK_IN_FLIGHT",
+                            "该业务记录已有在途任务，请稍后刷新查看任务状态"));
         }
         schedule(saved.id());
         return saved;
