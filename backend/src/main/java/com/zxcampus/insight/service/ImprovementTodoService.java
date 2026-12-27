@@ -15,6 +15,8 @@ import com.zxcampus.insight.port.TeachingIssue;
 import com.zxcampus.insight.port.TeachingIssueRepository;
 import com.zxcampus.insight.port.TeachingIssueStatus;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
+import com.zxcampus.platform.service.PlatformAccessService;
+import com.zxcampus.platform.service.PlatformClassScope;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -23,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,7 +44,12 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>筛选：班级/课程（课程版本）/批次，按下钻名单中每条改进任务关联范围解析出的班级与课程匹配：
  * 班级入口 → 该班；课程版本入口 → 使用该课程版本的班级；排课场次入口 → 场次所属班级；
  * 学生入口 → 学生所在班级；老师、旧课程入口无法归属到班级/课程的只在「全部」出现。
- * 批次按其所属班级匹配该班的改进任务（批次归属班级通过甲侧班级名称/编号解析）。
+ * 批次按其所属班级匹配该班的改进任务（批次归属班级优先取真实批次的 classId，缺失时按甲侧班级名称/编号解析）。
+ *
+ * <p>访问边界：仅管理员或当前活动角色为教师可读（学生等其他角色 403 ROLE_NOT_ALLOWED）。
+ * 管理员看全量；教师按平台班级范围（班主任/甲04 已生效分工）过滤改进任务、筛选项与批次。
+ * 批次列表来自 {@link BatchRecordQueryPort}：真实批次适配器（乙侧接口）仅对教师开放，
+ * 管理员在乙/丁开放全量批次前降级为班级/课程筛选（批次筛选项为空，按批次筛选返回 0 条）。
  */
 @Service
 public class ImprovementTodoService {
@@ -52,14 +60,17 @@ public class ImprovementTodoService {
     private final TeachingIssueRepository issueRepository;
     private final BatchRecordQueryPort batchQueryPort;
     private final OrgDirectoryPort orgDirectoryPort;
+    private final PlatformAccessService accessService;
 
     public ImprovementTodoService(
             TeachingIssueRepository issueRepository,
             BatchRecordQueryPort batchQueryPort,
-            OrgDirectoryPort orgDirectoryPort) {
+            OrgDirectoryPort orgDirectoryPort,
+            PlatformAccessService accessService) {
         this.issueRepository = issueRepository;
         this.batchQueryPort = batchQueryPort;
         this.orgDirectoryPort = orgDirectoryPort;
+        this.accessService = accessService;
     }
 
     @Transactional(readOnly = true)
@@ -71,18 +82,23 @@ public class ImprovementTodoService {
         if (pageSize < 1 || pageSize > 100) {
             throw ApiException.badRequest("VALIDATION_ERROR", "pageSize 必须在 1 到 100 之间");
         }
+        accessService.requireAdminOrTeacher(principal);
         String classFilter = trimToNull(classId);
         String courseFilter = trimToNull(courseVersionId);
         String batchFilter = trimToNull(batchId);
 
+        boolean admin = accessService.isAdmin(principal);
+        PlatformClassScope classScope = accessService.classScope(principal);
         OrgDirectory directory = orgDirectoryPort.load();
-        List<BatchSummary> batches = batchQueryPort.listBatches(principal);
+        List<BatchSummary> batches = loadBatchesForTodo(principal, admin);
         String batchClassId = batchFilter == null ? null : resolveBatchClassId(batchFilter, batches, directory);
-        boolean batchUnresolved = batchFilter != null && batchClassId == null;
+        boolean batchUnresolved = batchFilter != null
+                && (batchClassId == null || (!admin && !classScope.classIdStrings().contains(batchClassId)));
 
         List<Resolved> open = issueRepository.findAllIssues().stream()
                 .filter(ImprovementTodoService::isOpenImprovement)
                 .map(issue -> resolve(issue, directory))
+                .filter(item -> admin || inScope(item.view().classIds(), classScope))
                 .toList();
 
         List<Resolved> filtered = open.stream()
@@ -113,13 +129,37 @@ public class ImprovementTodoService {
                 page,
                 pageSize,
                 new ImprovementCountsView(total, pendingEvidence, pendingClose),
-                options(open, batches, directory),
+                options(open, batches, directory, admin, classScope),
                 items);
     }
 
     /** 未办结即计入改进：CLOSED（含 IMPROVED / NO_IMPROVEMENT）不计，其余状态计入。 */
     static boolean isOpenImprovement(TeachingIssue issue) {
         return issue.status() != null && issue.status() != TeachingIssueStatus.CLOSED;
+    }
+
+    /**
+     * 读取批次列表。真实批次适配器按乙侧接口仅对教师开放（ADMIN 403 ROLE_NOT_ALLOWED）；
+     * 管理员在乙/丁开放全量批次接口前降级为空列表（仍可按班级/课程筛选改进），不阻断 A16 页面；
+     * 教师调用失败（如未绑定教师档案）继续抛出。
+     */
+    private List<BatchSummary> loadBatchesForTodo(PlatformUserPrincipal principal, boolean admin) {
+        try {
+            return batchQueryPort.listBatches(principal);
+        } catch (ApiException ex) {
+            if (admin && (ex.getStatus() == HttpStatus.FORBIDDEN || ex.getStatus() == HttpStatus.UNAUTHORIZED)) {
+                return List.of();
+            }
+            throw ex;
+        }
+    }
+
+    private static boolean inScope(List<String> classIds, PlatformClassScope scope) {
+        if (scope.allClasses()) {
+            return true;
+        }
+        List<String> allowed = scope.classIdStrings();
+        return classIds.stream().anyMatch(allowed::contains);
     }
 
     private Resolved resolve(TeachingIssue issue, OrgDirectory directory) {
@@ -223,13 +263,25 @@ public class ImprovementTodoService {
     }
 
     private ImprovementFilterOptionsView options(
-            List<Resolved> open, List<BatchSummary> batches, OrgDirectory directory) {
+            List<Resolved> open, List<BatchSummary> batches, OrgDirectory directory,
+            boolean admin, PlatformClassScope classScope) {
+        List<String> allowedClassIds = classScope.classIdStrings();
         Map<String, String> classOptions = new LinkedHashMap<>();
         directory.classes().values().stream()
+                .filter(info -> admin || allowedClassIds.contains(info.classId()))
                 .sorted(Comparator.comparing(info -> nullToEmpty(info.name())))
                 .forEach(info -> classOptions.put(info.classId(), info.name()));
+        Set<String> scopedCourseIds = new LinkedHashSet<>();
+        directory.classes().values().stream()
+                .filter(info -> admin || allowedClassIds.contains(info.classId()))
+                .forEach(info -> {
+                    if (info.courseVersionId() != null) {
+                        scopedCourseIds.add(info.courseVersionId());
+                    }
+                });
         Map<String, String> courseOptions = new LinkedHashMap<>();
         directory.courses().values().stream()
+                .filter(info -> admin || scopedCourseIds.contains(info.courseVersionId()))
                 .sorted(Comparator.comparing(info -> nullToEmpty(info.name())))
                 .forEach(info -> courseOptions.put(info.courseVersionId(), info.name()));
         for (Resolved item : open) {
@@ -247,6 +299,8 @@ public class ImprovementTodoService {
                 .map(entry -> new ImprovementOptionView(entry.getKey(), entry.getValue()))
                 .toList();
         List<ImprovementOptionView> batchOptions = batches.stream()
+                .filter(batch -> admin || allowedClassIds.contains(
+                        resolveBatchClassId(batch.batchId(), batches, directory)))
                 .map(batch -> new ImprovementOptionView(
                         batch.batchId(), batch.className() + " · " + batch.batchName()))
                 .toList();
@@ -254,8 +308,8 @@ public class ImprovementTodoService {
     }
 
     /**
-     * 批次归属班级：批次摘要里的班级名为甲侧班级名称（真实适配器）或班级编号（兜底），按名称或编号解析为 classId。
-     * 找不到该批次或无法归属班级时返回 null，按无匹配处理。
+     * 批次归属班级：优先取批次摘要里的 classId（真实批次适配器来自乙侧批次）；缺失时（样例批次/旧数据）
+     * 回退按甲侧班级名称或编号解析为 classId。找不到该批次或无法归属班级时返回 null，按无匹配处理。
      */
     private static String resolveBatchClassId(String batchId, List<BatchSummary> batches, OrgDirectory directory) {
         BatchSummary batch = batches.stream()
@@ -264,6 +318,10 @@ public class ImprovementTodoService {
                 .orElse(null);
         if (batch == null) {
             return null;
+        }
+        String explicitClassId = trimToNull(batch.classId());
+        if (explicitClassId != null) {
+            return explicitClassId;
         }
         String classNameOrId = batch.className();
         if (classNameOrId == null || classNameOrId.isBlank()) {

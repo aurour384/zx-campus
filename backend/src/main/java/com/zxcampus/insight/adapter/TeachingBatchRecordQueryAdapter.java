@@ -81,6 +81,7 @@ public class TeachingBatchRecordQueryAdapter implements BatchRecordQueryPort {
                     return new BatchSummary(
                             batch.batchId(),
                             batch.title(),
+                            batch.classId(),
                             classView == null ? batch.classId() : classView.name(),
                             courseName(classView == null ? null : classView.courseVersionId(), courseById),
                             batch.dueAt(),

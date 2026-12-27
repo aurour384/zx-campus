@@ -16,7 +16,9 @@ import com.zxcampus.insight.port.TeachingEvidence;
 import com.zxcampus.insight.port.TeachingIssue;
 import com.zxcampus.insight.port.TeachingIssueRepository;
 import com.zxcampus.insight.port.TeachingIssueStatus;
+import com.zxcampus.platform.mapper.PlatformScopeMapper;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
+import com.zxcampus.platform.service.PlatformAccessService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -31,14 +33,18 @@ import org.springframework.http.HttpStatus;
 class ImprovementTodoServiceTest {
 
     private static final PlatformUserPrincipal VIEWER =
+            new PlatformUserPrincipal(1L, "admin", "", "管理员", "ACTIVE", List.of("ADMIN"));
+    private static final PlatformUserPrincipal TEACHER =
             new PlatformUserPrincipal(2001L, "teacher", "", "张豪", "ACTIVE", List.of("TEACHER"));
+    private static final PlatformUserPrincipal STUDENT =
+            new PlatformUserPrincipal(3001L, "student", "", "陈思宁", "ACTIVE", List.of("STUDENT"));
     private static final LocalDateTime BASE = LocalDateTime.of(2026, 12, 25, 9, 0);
 
     private final FakeIssueRepository issues = new FakeIssueRepository();
     private final FakeBatchPort batches = new FakeBatchPort(List.of(
-            new BatchSummary("9001", "第一次作业", "软件1班", "Web 全栈 A",
+            new BatchSummary("9001", "第一次作业", null, "软件1班", "Web 全栈 A",
                     LocalDateTime.of(2026, 12, 28, 23, 59).atOffset(java.time.ZoneOffset.ofHours(8)), 10, false),
-            new BatchSummary("9002", "第一次作业", "软件2班", "Web 全栈 B",
+            new BatchSummary("9002", "第一次作业", null, "软件2班", "Web 全栈 B",
                     LocalDateTime.of(2026, 12, 28, 23, 59).atOffset(java.time.ZoneOffset.ofHours(8)), 10, false)));
     private final OrgDirectory directory = new OrgDirectory(
             Map.of(
@@ -58,8 +64,42 @@ class ImprovementTodoServiceTest {
     }
 
     private ImprovementTodoService service(BatchRecordQueryPort port) {
+        return service(port, accessService(accountId -> List.of(1001L, 1002L)));
+    }
+
+    private ImprovementTodoService service(BatchRecordQueryPort port, PlatformAccessService accessService) {
         OrgDirectoryPort directoryPort = () -> directory;
-        return new ImprovementTodoService(issues, port, directoryPort);
+        return new ImprovementTodoService(issues, port, directoryPort, accessService);
+    }
+
+    private static PlatformAccessService accessService(java.util.function.Function<String, List<Long>> teacherScopes) {
+        PlatformScopeMapper mapper = new PlatformScopeMapper() {
+            @Override
+            public List<Long> findAllActiveClassIds() {
+                return List.of(1001L, 1002L);
+            }
+
+            @Override
+            public int countActiveClass(Long classId) {
+                return 1;
+            }
+
+            @Override
+            public List<Long> findTeacherClassIds(String accountId) {
+                return teacherScopes.apply(accountId);
+            }
+
+            @Override
+            public Long findStudentClassId(String accountId) {
+                return 1001L;
+            }
+
+            @Override
+            public int countSessionForClass(Long sessionId, Long classId) {
+                return 0;
+            }
+        };
+        return new PlatformAccessService(mapper);
     }
 
     @Test
@@ -104,7 +144,8 @@ class ImprovementTodoServiceTest {
     void resubmissionsFromReturnedAssignmentsAreNotCountedAsImprovements() {
         // 样例批次 6500 含 2 次补交；补交单列在批次统计，不进入改进待办
         ImprovementTodoService sampleService =
-                new ImprovementTodoService(issues, new SampleBatchRecordAdapter(), () -> directory);
+                new ImprovementTodoService(issues, new SampleBatchRecordAdapter(), () -> directory,
+                        accessService(accountId -> List.of(1001L, 1002L)));
         ImprovementPageView empty = sampleService.page(VIEWER, null, null, null, 1, 10);
         assertThat(empty.counts().open()).isZero();
         assertThat(empty.items()).isEmpty();
@@ -198,13 +239,100 @@ class ImprovementTodoServiceTest {
 
     @Test
     void batchFilterWorksWhenBatchClassNameFallsBackToClassId() {
-        batches.summaries = List.of(new BatchSummary("9101", "兜底批次", "1001", "Web 全栈 A",
+        batches.summaries = List.of(new BatchSummary("9101", "兜底批次", null, "1001", "Web 全栈 A",
                 LocalDateTime.of(2026, 12, 28, 23, 59).atOffset(java.time.ZoneOffset.ofHours(8)), 1, false));
         long classIssue = issue("CLASS", "1001", "2001", TeachingIssueStatus.ASSIGNED, null);
 
         ImprovementPageView page = service().page(VIEWER, null, null, "9101", 1, 10);
 
         assertThat(page.items()).extracting(ImprovementTaskView::id).containsExactly(classIssue);
+    }
+
+    @Test
+    void studentCannotReadImprovementTodos() {
+        issue("CLASS", "1001", "2001", TeachingIssueStatus.ASSIGNED, null);
+
+        assertThatThrownBy(() -> service().page(STUDENT, null, null, null, 1, 10))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    ApiException api = (ApiException) ex;
+                    assertThat(api.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(api.getCode()).isEqualTo("ROLE_NOT_ALLOWED");
+                });
+    }
+
+    @Test
+    void teacherOnlySeesIssuesOptionsAndBatchesWithinClassScope() {
+        long mine = issue("CLASS", "1001", "2001", TeachingIssueStatus.ASSIGNED, null);
+        long otherClass = issue("CLASS", "1002", "2002", TeachingIssueStatus.ASSIGNED, null);
+        long otherCourse = issue("COURSE_VERSION", "4002", "2002", TeachingIssueStatus.ASSIGNED, null);
+        ImprovementTodoService teacherService =
+                service(batches, accessService(accountId -> List.of(1001L)));
+
+        ImprovementPageView page = teacherService.page(TEACHER, null, null, null, 1, 10);
+
+        assertThat(page.total()).isEqualTo(1);
+        assertThat(page.items()).extracting(ImprovementTaskView::id).containsExactly(mine);
+        assertThat(page.items()).extracting(ImprovementTaskView::id).doesNotContain(otherClass, otherCourse);
+        assertThat(page.options().classes()).extracting(option -> option.id()).containsExactly("1001");
+        assertThat(page.options().courses()).extracting(option -> option.id()).containsExactly("4001");
+        assertThat(page.options().batches()).extracting(option -> option.id()).containsExactly("9001");
+
+        ImprovementPageView outOfScope = teacherService.page(TEACHER, "1002", null, null, 1, 10);
+        assertThat(outOfScope.total()).isZero();
+        ImprovementPageView outOfScopeBatch = teacherService.page(TEACHER, null, null, "9002", 1, 10);
+        assertThat(outOfScopeBatch.total()).isZero();
+        ImprovementPageView outOfScopeCourse = teacherService.page(TEACHER, null, "4002", null, 1, 10);
+        assertThat(outOfScopeCourse.total()).isZero();
+    }
+
+    @Test
+    void adminSeesAllClassesAndBatches() {
+        long classIssue = issue("CLASS", "1001", "2001", TeachingIssueStatus.ASSIGNED, null);
+        long otherClass = issue("CLASS", "1002", "2002", TeachingIssueStatus.ASSIGNED, null);
+
+        ImprovementPageView page = service().page(VIEWER, null, null, null, 1, 10);
+
+        assertThat(page.items()).extracting(ImprovementTaskView::id)
+                .containsExactlyInAnyOrder(classIssue, otherClass);
+        assertThat(page.options().classes()).extracting(option -> option.id()).contains("1001", "1002");
+        assertThat(page.options().batches()).extracting(option -> option.id()).contains("9001", "9002");
+    }
+
+    @Test
+    void adminDegradesToClassAndCourseFiltersWhenBatchPortOnlyAllowsTeacher() {
+        // 真实批次适配器（乙侧仅教师）对 ADMIN 返回 403 ROLE_NOT_ALLOWED：不阻断 A16，降级为班级/课程筛选
+        batches.adminFailure = new ApiException(HttpStatus.FORBIDDEN, "ROLE_NOT_ALLOWED", "仅教师可执行该操作");
+        long classIssue = issue("CLASS", "1001", "2001", TeachingIssueStatus.ASSIGNED, null);
+        long courseIssue = issue("COURSE_VERSION", "4002", "2002", TeachingIssueStatus.ASSIGNED, null);
+
+        ImprovementPageView page = service().page(VIEWER, null, null, null, 1, 10);
+
+        assertThat(page.total()).isEqualTo(2);
+        assertThat(page.items()).extracting(ImprovementTaskView::id)
+                .containsExactlyInAnyOrder(classIssue, courseIssue);
+        assertThat(page.options().batches()).isEmpty();
+        assertThat(page.options().classes()).extracting(option -> option.id()).contains("1001", "1002");
+        assertThat(page.options().courses()).extracting(option -> option.id()).contains("4001", "4002");
+
+        ImprovementPageView byClass = service().page(VIEWER, "1001", null, null, 1, 10);
+        assertThat(byClass.items()).extracting(ImprovementTaskView::id).containsExactly(classIssue);
+        ImprovementPageView byBatch = service().page(VIEWER, null, null, "9001", 1, 10);
+        assertThat(byBatch.total()).isZero();
+    }
+
+    @Test
+    void batchClassIdIsPreferredOverClassNameWhenBothPresent() {
+        // 两个班同名「软件1班」时，真实批次 classId=1002 应归属 1002 而非按名称取第一个 1001
+        batches.summaries = List.of(new BatchSummary("9201", "同名班批次", "1002", "软件1班", "Web 全栈 B",
+                LocalDateTime.of(2026, 12, 28, 23, 59).atOffset(java.time.ZoneOffset.ofHours(8)), 1, false));
+        long firstClass = issue("CLASS", "1001", "2001", TeachingIssueStatus.ASSIGNED, null);
+        long secondClass = issue("CLASS", "1002", "2002", TeachingIssueStatus.ASSIGNED, null);
+
+        ImprovementPageView page = service().page(VIEWER, null, null, "9201", 1, 10);
+
+        assertThat(page.items()).extracting(ImprovementTaskView::id).containsExactly(secondClass);
+        assertThat(page.items()).extracting(ImprovementTaskView::id).doesNotContain(firstClass);
     }
 
     private long issue(String scopeType, String scopeRef, String teacherId,
@@ -297,8 +425,18 @@ class ImprovementTodoServiceTest {
             this.summaries = summaries;
         }
 
+        private ApiException adminFailure;
+
         @Override
         public List<BatchSummary> listBatches() {
+            return summaries;
+        }
+
+        @Override
+        public List<BatchSummary> listBatches(PlatformUserPrincipal principal) {
+            if (adminFailure != null && principal != null && principal.getRoleCodes().contains("ADMIN")) {
+                throw adminFailure;
+            }
             return summaries;
         }
 

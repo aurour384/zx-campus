@@ -273,4 +273,24 @@ describe('BatchStatsView', () => {
 
     expect(wrapper.find('.improvement-panel').text()).toContain('备课提问环节不足');
   });
+
+  it('批次统计被拒（管理员读真实批次 403）时改进待办仍独立可见并提示降级', async () => {
+    vi.mocked(api.fetchBatches).mockRejectedValueOnce(new Error('仅教师可执行该操作'));
+
+    const wrapper = mount(BatchStatsView, { global: { plugins: [ElementPlus] } });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('批次加载失败：仅教师可执行该操作');
+    const todo = wrapper.find('.todo-row');
+    expect(todo.text()).toContain('管理待办');
+    expect(todo.text()).toContain('改进');
+    expect(todo.text()).toContain('2项');
+    // 无批次统计时不渲染待批/补交卡片，只保留独立的改进待办
+    expect(todo.text()).not.toContain('待批');
+    expect(todo.text()).not.toContain('补交');
+    const hint = wrapper.find('.improvement-degrade-hint');
+    expect(hint.exists()).toBe(true);
+    expect(hint.text()).toContain('仅教师可执行该操作');
+    expect(wrapper.find('.improvement-panel').text()).toContain('备课提问环节不足');
+  });
 });
