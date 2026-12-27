@@ -318,22 +318,21 @@ export interface ResourceDeliveryView {
   deliveredAt: string | null;
 }
 
-/** 甲07 课程草案：AI 生成后的人工核对入稿。 */
-export interface CourseDraftItemView {
-  level: OutlineLevel;
-  name: string;
-  parentIndex: number | null;
-  sortOrder: number;
-}
-
+/** 甲07 课程草案（后端 CourseDraftView 契约）：未核对条目不进入正式稿。 */
 export interface CourseDraftView {
   courseVersionId: string;
-  draftId: string;
-  items: CourseDraftItemView[];
+  versionCode: string;
+  invocationId: string | null;
+  taskId: string | null;
+  simulated: boolean;
+  unreviewedCount: number;
+  outlineItems: OutlineItemView[];
 }
 
+/** 甲07 人工核对结果（后端 DraftReviewView 契约）。 */
 export interface CourseDraftReviewView {
-  draftId: string;
-  reviewed: boolean;
-  status: string;
+  courseVersionId: string;
+  reviewedCount: number;
+  unreviewedCount: number;
+  canPublish: boolean;
 }

@@ -224,6 +224,65 @@ describe('CourseVersionView', () => {
     expect(wrapper.find('[role="status"]').text()).toContain('已生成修订稿');
   });
 
+  it('submits draft item ids for manual review through the real contract', async () => {
+    api.generateCourseDraft.mockResolvedValue({
+      courseVersionId: '4001',
+      versionCode: 'V1',
+      invocationId: '7701',
+      taskId: null,
+      simulated: false,
+      unreviewedCount: 2,
+      outlineItems: [
+        {
+          itemId: 'a1',
+          courseVersionId: '4001',
+          parentId: null,
+          level: 'STAGE' as const,
+          name: '阶段一',
+          coreTechnology: null,
+          standardHours: 2,
+          sortOrder: 1,
+          status: 'DRAFT',
+          aiReviewed: false,
+        },
+        {
+          itemId: 'a2',
+          courseVersionId: '4001',
+          parentId: 'a1',
+          level: 'TOPIC' as const,
+          name: '专题一',
+          coreTechnology: null,
+          standardHours: 2,
+          sortOrder: 2,
+          status: 'DRAFT',
+          aiReviewed: false,
+        },
+      ],
+    });
+    api.reviewCourseDraft.mockResolvedValue({
+      courseVersionId: '4001',
+      reviewedCount: 2,
+      unreviewedCount: 0,
+      canPublish: true,
+    });
+    const wrapper = mount(CourseVersionView);
+    await flushPromises();
+
+    await wrapper.find('[data-test="version-select"]').setValue('4001');
+    await flushPromises();
+    await wrapper.find('[data-test="generate-draft"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="draft-result"]').text()).toContain('2 条');
+    expect(api.generateCourseDraft).toHaveBeenCalledWith('4001');
+
+    await wrapper.find('[data-test="review-draft"]').trigger('click');
+    await flushPromises();
+
+    expect(api.reviewCourseDraft).toHaveBeenCalledWith('4001', ['a1', 'a2']);
+    expect(wrapper.find('[role="status"]').text()).toContain('已核对 2 条');
+  });
+
   it('compares two versions and lists changed entries', async () => {
     api.compareCourseVersions.mockResolvedValue({
       base: { courseVersionId: '4001', versionCode: 'V1', name: '第一版', status: 'PUBLISHED', publishedAt: null },

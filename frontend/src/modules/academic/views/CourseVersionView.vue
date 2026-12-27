@@ -39,6 +39,7 @@ const compareTargetId = ref('');
 const comparing = ref(false);
 const compareResult = ref<CourseVersionCompareView | null>(null);
 const draftResult = ref<CourseDraftView | null>(null);
+const draftSelected = ref<string[]>([]);
 const draftBusy = ref(false);
 
 const loading = ref(false);
@@ -247,7 +248,10 @@ async function onGenerateDraft(): Promise<void> {
   formError.value = '';
   try {
     draftResult.value = await generateCourseDraft(selectedVersionId.value);
-    notice.value = `已生成草案 ${draftResult.value.items.length} 条，人工核对后才可入稿`;
+    draftSelected.value = draftResult.value.outlineItems
+      .filter(item => !item.aiReviewed)
+      .map(item => item.itemId);
+    notice.value = `已生成草案 ${draftResult.value.outlineItems.length} 条，勾选核对后入稿`;
   } catch (err) {
     formError.value = messageOf(err);
   } finally {
@@ -256,12 +260,20 @@ async function onGenerateDraft(): Promise<void> {
 }
 
 async function onReviewDraft(): Promise<void> {
-  if (!selectedVersionId.value) return;
+  if (!selectedVersionId.value || !draftResult.value) return;
+  if (draftSelected.value.length === 0) {
+    formError.value = '请至少勾选一条未核对条目';
+    return;
+  }
   draftBusy.value = true;
+  formError.value = '';
   try {
-    const result = await reviewCourseDraft(selectedVersionId.value, true);
-    notice.value = `草案已核对入稿（${result.status}），可整稿发布`;
+    const result = await reviewCourseDraft(selectedVersionId.value, draftSelected.value);
+    notice.value = result.canPublish
+      ? `已核对 ${result.reviewedCount} 条，剩余未核对 ${result.unreviewedCount} 条，可整稿发布`
+      : `已核对 ${result.reviewedCount} 条，剩余未核对 ${result.unreviewedCount} 条`;
     draftResult.value = null;
+    draftSelected.value = [];
     await loadAll();
   } catch (err) {
     formError.value = messageOf(err);
@@ -444,14 +456,23 @@ onMounted(loadAll);
         </tbody>
       </table>
       <div v-if="draftResult" class="summary" data-test="draft-result">
-        <strong>AI 草案 {{ draftResult.items.length }} 条（未入稿）：</strong>
+        <strong>AI 草案 {{ draftResult.outlineItems.length }} 条（未入稿，勾选核对后入稿）：</strong>
         <ul class="plain-list">
-          <li v-for="(item, index) in draftResult.items" :key="index">
-            {{ LEVEL_LABELS[item.level] }}：{{ item.name }}
+          <li v-for="item in draftResult.outlineItems" :key="item.itemId">
+            <label class="inline-field">
+              <input
+                v-model="draftSelected"
+                type="checkbox"
+                :value="item.itemId"
+                :disabled="item.aiReviewed || draftBusy"
+              />
+              {{ LEVEL_LABELS[item.level] }}：{{ item.name }}
+              <span v-if="item.aiReviewed" class="muted">（已核对）</span>
+            </label>
           </li>
         </ul>
         <button type="button" :disabled="draftBusy" data-test="review-draft" @click="onReviewDraft">
-          人工核对后入稿
+          人工核对后入稿（{{ draftSelected.length }} 条）
         </button>
       </div>
     </section>
