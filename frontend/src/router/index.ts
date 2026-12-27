@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import DirectoryView from '@/modules/academic/views/DirectoryView.vue';
 import { useAuthStore } from '@/modules/platform/stores/auth';
+import { isRoleAllowed } from '@/modules/platform/utils/routeAccess';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -73,7 +74,7 @@ const router = createRouter({
           path: 'teaching/learning-assistance',
           name: 'teaching-learning-assistance',
           component: () => import('@/modules/teaching/views/LearningAssistView.vue'),
-          meta: { title: '学习与求职辅助' },
+          meta: { title: '学习与求职辅助', roles: ['ADMIN', 'STUDENT'] },
         },
         {
           path: 'teaching/lesson-prep',
@@ -127,31 +128,31 @@ const router = createRouter({
           path: 'insight/batch-stats',
           name: 'insight-batch-stats',
           component: () => import('@/modules/insight/views/BatchStatsView.vue'),
-          meta: { title: '作业批次统计' },
+          meta: { title: '作业批次统计', roles: ['ADMIN', 'TEACHER'] },
         },
         {
           path: 'insight/ai-invocations',
           name: 'insight-ai-invocations',
           component: () => import('@/modules/insight/views/AiInvocationsView.vue'),
-          meta: { title: 'AI 调用记录' },
+          meta: { title: 'AI 调用记录', roles: ['ADMIN'] },
         },
         {
           path: 'insight/ai-skills',
           name: 'insight-ai-skills',
           component: () => import('@/modules/insight/views/AiSkillsView.vue'),
-          meta: { title: '智能体与技能目录' },
+          meta: { title: '智能体与技能目录', roles: ['ADMIN'] },
         },
         {
           path: 'insight/ai-workflows',
           name: 'insight-ai-workflows',
           component: () => import('@/modules/insight/views/AiWorkflowsView.vue'),
-          meta: { title: 'AI 能力编排' },
+          meta: { title: 'AI 能力编排', roles: ['ADMIN'] },
         },
         {
           path: 'insight/teaching-supervision',
           name: 'insight-teaching-supervision',
           component: () => import('@/modules/insight/views/TeachingSupervisionView.vue'),
-          meta: { title: '教学监督与改进' },
+          meta: { title: '教学监督与改进', roles: ['ADMIN', 'TEACHER'] },
         },
       ],
     },
@@ -172,6 +173,10 @@ router.beforeEach(async (to) => {
   }
   if (auth.user === null) {
     return { name: 'platform-login', query: { redirect: to.fullPath } };
+  }
+  if (!isRoleAllowed(to.meta.roles, auth.user.activeRole)) {
+    // 菜单隐藏之外再按当前活动角色拦截直接输入 URL 访问（后端接口仍会二次校验）。
+    return { path: '/', query: { denied: to.fullPath } };
   }
   return true;
 });

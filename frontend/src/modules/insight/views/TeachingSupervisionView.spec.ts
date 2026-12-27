@@ -1,8 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import ElementPlus from 'element-plus';
+import { createPinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../api/teachingSupervision';
 import type { TeachingIssue } from '../types';
+import { useAuthStore } from '@/modules/platform/stores/auth';
 import TeachingSupervisionView from './TeachingSupervisionView.vue';
 
 vi.mock('../api/teachingSupervision', () => ({
@@ -11,6 +13,7 @@ vi.mock('../api/teachingSupervision', () => ({
   createTeachingIssue: vi.fn(),
   submitTeachingEvidence: vi.fn(),
   reviewTeachingIssue: vi.fn(),
+  fetchEvidenceReferences: vi.fn(),
 }));
 
 const assignedIssue: TeachingIssue = {
@@ -62,9 +65,12 @@ const closedIssue: TeachingIssue = {
   evidences: [{ ...submittedIssue.evidences[0], outcome: 'ACCEPTED', reviewedAt: '2026-12-23T19:20:00' }],
 };
 
-function mountView() {
+function mountView(activeRole: 'ADMIN' | 'TEACHER' = 'ADMIN') {
+  const pinia = createPinia();
+  const auth = useAuthStore(pinia);
+  auth.user = { activeRole } as never;
   return mount(TeachingSupervisionView, {
-    global: { plugins: [ElementPlus] },
+    global: { plugins: [ElementPlus, pinia] },
     attachTo: document.body,
   });
 }
@@ -76,6 +82,14 @@ describe('TeachingSupervisionView', () => {
     vi.mocked(api.fetchTeachingIssueDetail).mockResolvedValue(assignedIssue);
     vi.mocked(api.submitTeachingEvidence).mockResolvedValue(submittedIssue);
     vi.mocked(api.reviewTeachingIssue).mockResolvedValue(closedIssue);
+    vi.mocked(api.fetchEvidenceReferences).mockResolvedValue([
+      {
+        referenceNo: 'TR-SUBMISSION-2',
+        recordType: 'SUBMISSION_VERSION',
+        title: '联动验证作业 · V2',
+        summary: 'PASSED',
+      },
+    ]);
   });
 
   it('加载问题列表并展示状态与关联原记录', async () => {
@@ -84,6 +98,8 @@ describe('TeachingSupervisionView', () => {
 
     expect(api.fetchTeachingIssues).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain('教学监督与改进');
+    expect(wrapper.text()).toContain('已接入乙侧证据引用');
+    expect(wrapper.text()).not.toContain('待接入');
     expect(wrapper.text()).toContain('备课提问环节不足');
     expect(wrapper.text()).toContain('待改进');
     expect(wrapper.text()).toContain('lesson-plan-2026-12-23');
@@ -99,6 +115,8 @@ describe('TeachingSupervisionView', () => {
 
     expect(document.body.textContent).toContain('课程版本');
     expect(document.body.textContent).toContain('备课包（教案包）');
+    expect(document.body.textContent).toContain('乙侧证据引用');
+    expect(api.fetchEvidenceReferences).toHaveBeenCalled();
     const scopeRefInput = document.body.querySelector('input[placeholder*="甲侧主数据 id"]') as HTMLInputElement;
     expect(scopeRefInput).toBeTruthy();
     wrapper.unmount();
@@ -165,5 +183,21 @@ describe('TeachingSupervisionView', () => {
       note: undefined,
     });
     wrapper.unmount();
+  });
+
+  it('教师端隐藏管理者的新建与复核操作', async () => {
+    vi.mocked(api.fetchTeachingIssueDetail).mockResolvedValue(submittedIssue);
+    const wrapper = mountView('TEACHER');
+    await flushPromises();
+    expect(wrapper.findAll('button').some((btn) => btn.text() === '新建问题')).toBe(false);
+
+    await wrapper.findAll('button').find((btn) => btn.text() === '详情')!.trigger('click');
+    await flushPromises();
+    expect(document.body.textContent).toContain('提交改进证据（老师）');
+    const buttonTexts = Array.from(document.body.querySelectorAll('button')).map((btn) => btn.textContent?.trim() ?? '');
+    expect(buttonTexts).not.toContain('核对办结');
+    expect(buttonTexts).not.toContain('继续跟进');
+    wrapper.unmount();
+    document.body.innerHTML = '';
   });
 });
