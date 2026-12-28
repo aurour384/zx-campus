@@ -13,6 +13,15 @@ describe('LoginView 演示账号', () => {
     setActivePinia(createPinia());
   });
 
+  it('进入教师端时自动预填该端首个演示账号', () => {
+    const wrapper = mount(LoginView, { props: { role: 'TEACHER' } });
+
+    const inputs = wrapper.findAll('input');
+    expect((inputs[0].element as HTMLInputElement).value).toBe('teacher');
+    expect((inputs[1].element as HTMLInputElement).value).toBe('Zx@12345');
+    wrapper.unmount();
+  });
+
   it('只展示当前端的样例，点击后填入账号与统一密码', async () => {
     const wrapper = mount(LoginView, { props: { role: 'TEACHER' } });
     expect(wrapper.text()).toContain('教师端登录');

@@ -52,6 +52,11 @@ function fillDemo(account: { role: string; username: string }): void {
   errorMessage.value = '';
 }
 
+// 演示模式下从身份选择页进入某端时，直接带上该端的首个演示账号，免去重复输入。
+if (demoAccounts.length > 0) {
+  fillDemo(demoAccounts[0]);
+}
+
 function toggleTheme(): void {
   theme.value = night.value ? 'paper' : 'night';
   saveTheme(theme.value);
