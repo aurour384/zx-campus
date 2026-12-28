@@ -18,15 +18,35 @@ const answers = reactive<Record<string, { textContent: string; fileId: string; e
 
 const selected = computed(() => assignments.value.find((item) => item.batchId === selectedId.value) ?? null);
 
+/** 最近一条被退回的作业：首页之外，学生在本页也能一眼看到「要改什么」。 */
+const returnedAssignment = computed(() => {
+  return (
+    assignments.value
+      .filter((item) => item.mySubmissionStatus === 'RETURNED')
+      .slice()
+      .sort((a, b) => (b.reviewedAt ?? '').localeCompare(a.reviewedAt ?? ''))[0] ?? null
+  );
+});
+
+const requiredItems = computed(() => (selected.value?.items ?? []).filter((item) => item.required));
+
+/** 必交项完成度：已填写任何一种交付内容即算完成，仅作进度提示。 */
+const filledRequired = computed(() => {
+  return requiredItems.value.filter((item) => {
+    const answer = answers[item.batchItemId];
+    return Boolean(answer && (answer.textContent || answer.fileId || answer.externalUrl));
+  }).length;
+});
+
 function messageOf(err: unknown): string {
   return err instanceof Error && err.message ? err.message : '请求失败，请稍后重试';
 }
 
 function statusLabel(status: string | null): string {
-  if (status === 'SUBMITTED') return '待审核';
-  if (status === 'RETURNED') return '已退回';
+  if (status === 'SUBMITTED') return '待批改';
+  if (status === 'RETURNED') return '需修改';
   if (status === 'PASSED') return '已通过';
-  return '未提交';
+  return '待提交';
 }
 
 function statusTag(status: string | null): string {
@@ -145,8 +165,25 @@ onMounted(loadAll);
     <div v-if="error" class="banner banner--error" role="alert">{{ error }}</div>
     <div v-if="notice" class="banner banner--ok" role="status">{{ notice }}</div>
 
+    <section v-if="returnedAssignment" class="return-card" data-test="return-card">
+      <div class="return-card__head">
+        <span class="tag tag--alert">需修改 · V{{ returnedAssignment.myVersionNo ?? 1 }}</span>
+        <strong class="return-card__title">{{ returnedAssignment.title }}</strong>
+        <span class="return-card__due">{{ returnedAssignment.dueAt }} 截止</span>
+      </div>
+      <blockquote v-if="returnedAssignment.reviewComment" class="return-card__quote">
+        {{ returnedAssignment.reviewComment }}
+      </blockquote>
+      <p v-if="returnedAssignment.reviewRequiredFix" class="return-card__fix">
+        需补齐：{{ returnedAssignment.reviewRequiredFix }}
+      </p>
+      <button type="button" class="btn btn--primary" @click="choose(returnedAssignment.batchId)">
+        {{ selectedId === returnedAssignment.batchId ? '在下方填写补交' : '查看修改要求并补交' }}
+      </button>
+    </section>
+
     <section class="panel">
-      <h2>待交作业</h2>
+      <h2>我的作业</h2>
       <table v-if="assignments.length > 0" class="data-table">
         <thead>
           <tr>
@@ -205,7 +242,12 @@ onMounted(loadAll);
           </label>
         </div>
 
-        <h3 class="sub-title">交付清单</h3>
+        <h3 class="sub-title">
+          交付清单
+          <span v-if="requiredItems.length > 0" class="tag" :class="filledRequired === requiredItems.length ? 'tag--ok' : 'tag--warn'">
+            必交 {{ filledRequired }}/{{ requiredItems.length }}
+          </span>
+        </h3>
         <div v-for="item in selected.items" :key="item.batchItemId" class="item-block">
           <div class="item-title">
             <span>{{ item.itemName }}（{{ item.itemCode }}）</span>
@@ -266,8 +308,61 @@ onMounted(loadAll);
 
 <style scoped>
 .sub-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin: 18px 0 10px;
   font-size: 15px;
+}
+
+.return-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border: 1px solid var(--zx-line);
+  border-left: 3px solid var(--zx-annotation);
+  border-radius: var(--zx-radius-card);
+  background:
+    linear-gradient(100deg, var(--zx-annotation-bg) 0%, var(--zx-paper) 62%);
+}
+
+.return-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.return-card__title {
+  color: var(--zx-ink);
+  font-family: var(--zx-serif);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.return-card__due {
+  margin-left: auto;
+  color: var(--zx-due);
+  font-size: 12px;
+}
+
+.return-card__quote {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--zx-annotation);
+  color: var(--zx-ink);
+  font-size: 14px;
+  line-height: 26px;
+  white-space: pre-wrap;
+}
+
+.return-card__fix {
+  margin: 0;
+  color: var(--zx-ink);
+  font-size: 13px;
 }
 
 .note {

@@ -1,28 +1,50 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { resolveRedirectTarget } from '../utils/redirect';
+import { doorOf, rememberLastDoor } from '../utils/roleMeta';
+import { applyRole, applyTheme, readStoredTheme, saveTheme, type RoleCode, type ZxTheme } from '../utils/theme';
+import ZxScene from '../components/ZxScene.vue';
+
+const props = defineProps<{ role: RoleCode }>();
 
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
-// 演示账号只在开发构建或显式开启演示开关时出现，生产环境不保留账号提示。
+
+const door = computed(() => doorOf(props.role));
+const theme = ref<ZxTheme>(readStoredTheme());
+const night = computed(() => theme.value === 'night');
+const isAdminDoor = computed(() => props.role === 'ADMIN');
+
+// 演示账号只在开发构建或显式开启演示开关时出现，且只列当前端的样例。
 const demoPassword = 'Zx@12345';
+const demoByRole: Record<RoleCode, Array<{ role: string; username: string }>> = {
+  ADMIN: [{ role: '管理员', username: 'admin' }],
+  TEACHER: [
+    { role: '教师', username: 'teacher' },
+    { role: '教师 2', username: 'teacher2' },
+  ],
+  STUDENT: [
+    { role: '学生', username: 'student' },
+    { role: '学生 2', username: 'student2' },
+  ],
+};
 const demoAccounts =
-  import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === 'true'
-    ? [
-        { role: '管理员', username: 'admin' },
-        { role: '教师', username: 'teacher' },
-        { role: '教师 2', username: 'teacher2' },
-        { role: '学生', username: 'student' },
-        { role: '学生 2', username: 'student2' },
-      ]
-    : [];
+  import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === 'true' ? demoByRole[props.role] : [];
 
 const form = reactive({ username: '', password: '' });
+const fieldErrors = reactive({ username: '', password: '' });
 const submitting = ref(false);
 const errorMessage = ref('');
+const showPassword = ref(false);
+const accountInput = ref<HTMLInputElement | null>(null);
+const passwordInput = ref<HTMLInputElement | null>(null);
+
+function clearFieldError(key: 'username' | 'password'): void {
+  fieldErrors[key] = '';
+}
 
 function fillDemo(account: { role: string; username: string }): void {
   form.username = account.username;
@@ -30,17 +52,56 @@ function fillDemo(account: { role: string; username: string }): void {
   errorMessage.value = '';
 }
 
+function toggleTheme(): void {
+  theme.value = night.value ? 'paper' : 'night';
+  saveTheme(theme.value);
+}
+
+onMounted(() => {
+  applyRole(props.role);
+  applyTheme(theme.value);
+  // 到达专属表单即视为已选该端，返回选择页时把焦点还给对应门笺。
+  rememberLastDoor(props.role);
+  void nextTick(() => accountInput.value?.focus());
+});
+
 async function submit(): Promise<void> {
   if (submitting.value) {
     return;
   }
-  submitting.value = true;
   errorMessage.value = '';
+  fieldErrors.username = '';
+  fieldErrors.password = '';
+  if (!form.username.trim()) {
+    fieldErrors.username = `请输入${door.value.accountLabel}`;
+    accountInput.value?.focus();
+    return;
+  }
+  if (!form.password) {
+    fieldErrors.password = '请输入密码';
+    passwordInput.value?.focus();
+    return;
+  }
+  submitting.value = true;
   try {
-    await auth.login({ username: form.username.trim(), password: form.password });
+    const current = await auth.login({ username: form.username.trim(), password: form.password });
+    if (!current.roles.includes(props.role)) {
+      // 凭据有效但端不匹配：不建立错误身份的会话，留在当前表单。
+      await auth.logout();
+      form.password = '';
+      errorMessage.value = `该账号无法登录${door.value.label}，请核对账号或返回选择身份。`;
+      passwordInput.value?.focus();
+      return;
+    }
+    if (current.activeRole !== props.role) {
+      // 多身份账号只启用所选且已获授权的身份。
+      await auth.switchRole(props.role);
+    }
     await router.replace(resolveRedirectTarget(route.query.redirect));
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '登录失败，请稍后重试';
+    errorMessage.value = error instanceof Error && error.message ? error.message : '登录失败，请稍后重试';
+    form.password = '';
+    passwordInput.value?.focus();
   } finally {
     submitting.value = false;
   }
@@ -48,86 +109,151 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <div class="login-page">
-    <div class="login-shell">
-      <aside class="brand-panel" aria-hidden="true">
-        <div class="brand-top">
-          <span class="brand-mark">知</span>
-          <span class="brand-eyebrow">ZX CAMPUS · 教学实训平台</span>
+  <div class="signin" :style="{ '--door-accent': night ? door.accentNight : door.accent, '--door-tint': night ? door.tintNight : door.tint }">
+    <div class="signin__wash" aria-hidden="true"></div>
+
+    <div class="signin__top">
+      <router-link class="back" to="/login">
+        <svg class="back__arrow" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M9.5 3.5 5 8l4.5 4.5" />
+        </svg>
+        返回身份选择
+      </router-link>
+      <span class="signin__brand">
+        <i class="signin__seal" aria-hidden="true">知行</i>
+        知行课堂
+      </span>
+      <button
+        type="button"
+        class="theme-toggle"
+        :aria-label="night ? '切换到宣纸主题' : '切换到夜读主题'"
+        @click="toggleTheme"
+      >
+        <svg v-if="night" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="3" />
+          <path d="M8 1.4v1.6M8 13v1.6M1.4 8H3M13 8h1.6M3.3 3.3l1.1 1.1M11.6 11.6l1.1 1.1M12.7 3.3l-1.1 1.1M4.4 11.6l-1.1 1.1" />
+        </svg>
+        <svg v-else viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M12.9 10.7a5.6 5.6 0 0 1-7.6-7.6 5.9 5.9 0 1 0 7.6 7.6Z" />
+        </svg>
+        <span>{{ night ? '宣纸' : '夜读' }}</span>
+      </button>
+    </div>
+
+    <div class="signin__shell">
+      <aside class="art" :class="{ 'art--dark': isAdminDoor }" aria-hidden="true">
+        <p class="art__scene"><span class="art__scene-line"></span>{{ door.scene }}</p>
+        <div class="art__stage">
+          <span class="art__halo"></span>
+          <div class="art__canvas">
+            <ZxScene :kind="door.art" />
+          </div>
         </div>
-
-        <div class="brand-copy">
-          <h1>知行课堂</h1>
-          <p>从备课、授课到作业与成长履历，<br />把每一次教学留在同一条线上。</p>
-        </div>
-
-        <ul class="brand-points">
-          <li><span>01</span>备课、排课与授课记录</li>
-          <li><span>02</span>作业发布、提交与退回补交</li>
-          <li><span>03</span>成长履历与教学改进闭环</li>
-        </ul>
-
-        <p class="brand-foot">2026 · 首批功能演示</p>
+        <p class="art__verse">{{ door.tagline }}</p>
+        <span class="art__seal">{{ door.short }}</span>
       </aside>
 
-      <section class="login-card">
-        <header class="login-head">
-          <p class="login-kicker">Welcome back</p>
-          <h2>登录知行课堂</h2>
-          <p class="login-desc">使用教师、学生或管理员账号进入平台</p>
+      <section class="form-panel">
+        <header class="form-head">
+          <p class="form-kicker"><span class="form-kicker__line"></span>知行课堂 · {{ door.short }}</p>
+          <h1>{{ door.label }}登录</h1>
+          <p class="form-desc">请使用{{ door.short }}账号登录</p>
         </header>
 
-        <div v-if="errorMessage" class="banner banner--error" role="alert">{{ errorMessage }}</div>
+        <p v-if="errorMessage" class="banner banner--error" role="alert">{{ errorMessage }}</p>
 
-        <div v-if="demoAccounts.length" class="demo-accounts">
-          <div class="demo-head">
-            <p class="demo-title">演示账号</p>
-            <span class="demo-pass">密码 {{ demoPassword }}</span>
-          </div>
-          <div class="demo-grid">
+        <form class="paper-form" @submit.prevent="submit">
+          <label class="field">
+            <span class="field__label">{{ door.accountLabel }}</span>
+            <span class="control">
+              <svg class="control__icon" viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="10" cy="7" r="3.1" />
+                <path d="M4.6 16c.8-2.8 3-4.5 5.4-4.5s4.6 1.7 5.4 4.5" />
+              </svg>
+              <input
+                ref="accountInput"
+                v-model="form.username"
+                placeholder="请输入账号"
+                autocomplete="username"
+                :disabled="submitting"
+                :aria-invalid="Boolean(fieldErrors.username)"
+                :aria-describedby="fieldErrors.username ? 'login-account-error' : undefined"
+                @input="clearFieldError('username')"
+              />
+            </span>
+            <span v-if="fieldErrors.username" id="login-account-error" class="field__error" role="alert">
+              {{ fieldErrors.username }}
+            </span>
+          </label>
+          <label class="field">
+            <span class="field__label">密码</span>
+            <span class="control">
+              <svg class="control__icon" viewBox="0 0 20 20" aria-hidden="true">
+                <rect x="4.6" y="9" width="10.8" height="7.4" rx="1.6" />
+                <path d="M7.2 9V7.1a2.8 2.8 0 0 1 5.6 0V9" />
+              </svg>
+              <input
+                ref="passwordInput"
+                v-model="form.password"
+                :type="showPassword ? 'text' : 'password'"
+                placeholder="请输入密码"
+                autocomplete="current-password"
+                :disabled="submitting"
+                :aria-invalid="Boolean(fieldErrors.password)"
+                :aria-describedby="fieldErrors.password ? 'login-password-error' : undefined"
+                @input="clearFieldError('password')"
+              />
+              <button
+                type="button"
+                class="password__toggle"
+                :aria-pressed="showPassword"
+                :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                @click="showPassword = !showPassword"
+              >
+                <svg v-if="showPassword" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M3 10c1.8-3.1 4.2-4.6 7-4.6s5.2 1.5 7 4.6c-1.8 3.1-4.2 4.6-7 4.6S4.8 13.1 3 10Z" />
+                  <circle cx="10" cy="10" r="2.2" />
+                  <path d="m4.4 15.6 11.2-11.2" />
+                </svg>
+                <svg v-else viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M3 10c1.8-3.1 4.2-4.6 7-4.6s5.2 1.5 7 4.6c-1.8 3.1-4.2 4.6-7 4.6S4.8 13.1 3 10Z" />
+                  <circle cx="10" cy="10" r="2.2" />
+                </svg>
+              </button>
+            </span>
+            <span v-if="fieldErrors.password" id="login-password-error" class="field__error" role="alert">
+              {{ fieldErrors.password }}
+            </span>
+          </label>
+
+          <button type="submit" class="btn btn--primary signin__submit" :disabled="submitting">
+            <span>{{ submitting ? '登录中…' : door.action }}</span>
+            <svg class="signin__submit-arrow" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2.6 8h10.2M9 4.2 12.8 8 9 11.8" />
+            </svg>
+          </button>
+        </form>
+
+        <details v-if="demoAccounts.length" class="demo">
+          <summary>演示账号（密码 {{ demoPassword }}）</summary>
+          <div class="demo__grid">
             <button
               v-for="account in demoAccounts"
               :key="account.username"
               type="button"
-              class="demo-account"
-              :class="{ 'demo-account--active': form.username === account.username }"
+              class="demo__item"
+              :class="{ 'is-active': form.username === account.username }"
               :data-test="`demo-account-${account.username}`"
               @click="fillDemo(account)"
             >
-              <span class="demo-role">{{ account.role }}</span>
+              <span>{{ account.role }}</span>
               <code>{{ account.username }}</code>
             </button>
           </div>
-        </div>
+        </details>
 
-        <form class="login-form" @submit.prevent="submit">
-          <label class="field">
-            <span class="field__label">账号</span>
-            <input
-              v-model="form.username"
-              placeholder="请输入账号"
-              autocomplete="username"
-              :disabled="submitting"
-            />
-          </label>
-          <label class="field">
-            <span class="field__label">密码</span>
-            <input
-              v-model="form.password"
-              type="password"
-              placeholder="请输入密码"
-              autocomplete="current-password"
-              :disabled="submitting"
-              @keyup.enter="submit"
-            />
-          </label>
-          <button type="submit" class="btn btn--primary login-submit" :disabled="submitting">
-            {{ submitting ? '登录中…' : '登录' }}
-          </button>
-        </form>
-
-        <p v-if="demoAccounts.length" class="login-hint">
-          样例账号仅由 dev profile 创建，仅用于联调；也可手动输入其他账号。
+        <p class="signin__foot">
+          凭据由教务统一发放；忘记密码请联系管理员重置。仅演示模式展示样例账号。
         </p>
       </section>
     </div>
@@ -135,332 +261,685 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
-.login-page {
-  display: grid;
-  place-items: center;
-  min-height: 100%;
-  padding: clamp(16px, 4vw, 48px);
-  background:
-    radial-gradient(900px 520px at 10% 8%, #edf4fb 0%, transparent 62%),
-    radial-gradient(720px 460px at 92% 94%, #f3eddf 0%, transparent 66%),
-    var(--zx-bg);
-}
-
-.login-shell {
-  display: grid;
-  grid-template-columns: 1.06fr 0.94fr;
-  width: min(980px, 100%);
-  min-height: min(620px, calc(100vh - 48px));
-  overflow: hidden;
-  border: 1px solid var(--zx-line);
-  border-radius: 8px;
-  background: var(--zx-paper);
-  box-shadow: 0 24px 70px rgb(21 44 70 / 16%);
-}
-
-.brand-panel {
+.signin {
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: clamp(32px, 4vw, 48px) clamp(28px, 4vw, 46px) 34px;
+  min-height: 100vh;
+  padding: 20px clamp(16px, 4vw, 40px) 26px;
   overflow: hidden;
-  color: #ffffff;
-  background: linear-gradient(152deg, #1a3858 0%, #152c46 58%, #102238 100%);
+  background:
+    radial-gradient(900px 460px at 10% 4%, color-mix(in srgb, var(--zx-tint) 72%, transparent) 0%, transparent 62%),
+    radial-gradient(760px 420px at 96% 98%, color-mix(in srgb, var(--zx-tint) 52%, transparent) 0%, transparent 66%),
+    var(--zx-bg);
+  color: var(--zx-ink);
 }
 
-.brand-panel::before,
-.brand-panel::after {
+/* 纸纤维底纹：四周淡出，不干扰表单阅读 */
+.signin__wash {
   position: absolute;
-  border: 1px solid rgb(255 255 255 / 9%);
-  border-radius: 50%;
-  content: '';
+  inset: 0;
   pointer-events: none;
+  background-image: repeating-linear-gradient(0deg, var(--zx-line) 0 1px, transparent 1px 4px);
+  opacity: 0.14;
+  mask-image: radial-gradient(90% 78% at 50% 50%, #000 20%, transparent 86%);
 }
 
-.brand-panel::before {
-  top: -110px;
-  right: -120px;
-  width: 340px;
-  height: 340px;
-}
-
-.brand-panel::after {
-  right: -60px;
-  bottom: -120px;
-  width: 240px;
-  height: 240px;
-}
-
-.brand-top {
+.signin__top {
   position: relative;
   z-index: 1;
-  display: flex;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
+  width: min(1080px, 100%);
+  min-height: 36px;
+  margin: 0 auto;
 }
 
-.brand-mark {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 38%);
-  background: rgb(255 255 255 / 6%);
-  color: #ffffff;
-  font-family: var(--zx-serif);
-  font-size: 21px;
-}
-
-.brand-eyebrow {
-  color: #a9c0da;
-  font-size: 11px;
-  letter-spacing: 0.14em;
-}
-
-.brand-copy {
-  position: relative;
-  z-index: 1;
-  margin-top: clamp(52px, 8vh, 86px);
-}
-
-.brand-copy h1 {
-  margin: 0 0 18px;
-  color: #ffffff;
-  font-family: var(--zx-serif);
-  font-size: clamp(34px, 4vw, 50px);
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  line-height: 1.2;
-}
-
-.brand-copy p {
-  margin: 0;
-  color: #c5d4e6;
-  font-size: 14px;
-  line-height: 1.95;
-}
-
-.brand-points {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  gap: 0;
-  margin: auto 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.brand-points li {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-  padding: 11px 0;
-  border-top: 1px solid rgb(255 255 255 / 11%);
-  color: #d8e2ee;
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  margin-left: -6px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  color: var(--zx-soft);
   font-size: 13px;
+  text-decoration: none;
+  transition:
+    color 0.18s ease,
+    background-color 0.18s ease;
 }
 
-.brand-points span {
-  color: #86a8cc;
+.back__arrow {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.back:hover {
+  background: color-mix(in srgb, var(--door-tint) 66%, transparent);
+  color: var(--door-accent);
+}
+
+.signin__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: center;
+  color: var(--zx-soft);
   font-family: var(--zx-serif);
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-size: 14px;
+  letter-spacing: 0.22em;
 }
 
-.brand-foot {
+.signin__seal {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid var(--zx-annotation);
+  border-radius: 2px;
+  color: var(--zx-annotation);
+  font-family: var(--zx-serif);
+  font-style: normal;
+  font-size: 9px;
+  line-height: 1.05;
+  letter-spacing: 0;
+  writing-mode: vertical-rl;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: end;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--zx-line-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--zx-paper) 72%, transparent);
+  color: var(--zx-soft);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    color 0.18s ease,
+    background-color 0.18s ease;
+}
+
+.theme-toggle svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.theme-toggle:hover {
+  border-color: var(--door-accent);
+  background: var(--zx-paper);
+  color: var(--door-accent);
+}
+
+.signin__shell {
   position: relative;
   z-index: 1;
-  margin: 26px 0 0;
-  color: #7f97b5;
-  font-size: 10px;
+  display: grid;
+  grid-template-columns: 54fr 46fr;
+  width: min(1080px, 100%);
+  min-height: min(612px, calc(100vh - 128px));
+  margin: auto;
+  overflow: hidden;
+  border: 1px solid var(--zx-line);
+  border-top: 3px solid var(--door-accent);
+  border-radius: var(--zx-radius-card);
+  background: var(--zx-paper);
+  box-shadow: var(--zx-shadow-float);
+  animation: signin-rise 0.5s ease both;
+}
+
+.art {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 30px 34px 28px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 86% at 22% 0%, color-mix(in srgb, var(--door-tint) 90%, transparent) 0%, transparent 62%),
+    linear-gradient(168deg, var(--door-tint) 0%, var(--zx-paper) 84%);
+  border-right: 1px solid var(--zx-line);
+}
+
+/* 竖向暗纹，像立起来的纸帘 */
+.art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(90deg, var(--zx-line) 0 1px, transparent 1px 7px);
+  opacity: 0.14;
+  mask-image: linear-gradient(180deg, #000 0%, transparent 64%);
+}
+
+.art--dark {
+  background: linear-gradient(160deg, #22364f 0%, #1d3147 52%, #16263a 100%);
+  border-right-color: transparent;
+  color: #dfe8f4;
+}
+
+.art--dark::after {
+  background-image: repeating-linear-gradient(90deg, #fff 0 1px, transparent 1px 7px);
+  opacity: 0.06;
+}
+
+.art__scene {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--zx-soft);
+  font-family: var(--zx-serif);
+  font-size: 13px;
   letter-spacing: 0.18em;
 }
 
-.login-card {
-  display: flex;
-  flex-direction: column;
-  padding: clamp(28px, 4vw, 44px);
-  background: linear-gradient(180deg, #ffffff 0%, #fdfcf9 100%);
+.art--dark .art__scene {
+  color: #a9bad0;
 }
 
-.login-head {
+.art__scene-line {
+  width: 26px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.5;
+}
+
+.art__stage {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: 10px 0;
+}
+
+/* 月洞窗：线稿居中，圆环只取端色的一点点 */
+.art__halo {
+  position: absolute;
+  width: min(74%, 330px);
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--door-accent) 22%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--door-accent) 9%, transparent) 0%, transparent 68%);
+  box-shadow: inset 0 0 0 8px color-mix(in srgb, var(--door-accent) 4%, transparent);
+}
+
+.art--dark .art__halo {
+  border-color: rgb(255 255 255 / 15%);
+  background: radial-gradient(circle at 50% 42%, rgb(255 255 255 / 8%) 0%, transparent 66%);
+  box-shadow: inset 0 0 0 8px rgb(255 255 255 / 4%);
+}
+
+.art__canvas {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: min(70%, 300px);
+  aspect-ratio: 2 / 1;
+  color: var(--zx-ink);
+  opacity: 0.82;
+}
+
+.art--dark .art__canvas {
+  color: #e3eaf4;
+  opacity: 0.9;
+}
+
+.art__seal {
+  position: absolute;
+  right: 30px;
+  bottom: 26px;
+  padding: 7px 5px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  color: color-mix(in srgb, var(--door-accent) 76%, var(--zx-ink));
+  font-family: var(--zx-serif);
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  opacity: 0.62;
+  writing-mode: vertical-rl;
+}
+
+.art--dark .art__seal {
+  color: color-mix(in srgb, var(--door-accent) 78%, #fff);
+}
+
+.art__verse {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  color: var(--zx-soft);
+  font-family: var(--zx-serif);
+  font-size: 15px;
+  letter-spacing: 0.18em;
+}
+
+.art--dark .art__verse {
+  color: #c6d5e6;
+}
+
+.form-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(30px, 3.6vw, 46px) clamp(26px, 3.4vw, 44px);
+}
+
+.form-head {
   margin-bottom: 22px;
 }
 
-.login-kicker {
-  margin: 0 0 6px;
-  color: var(--zx-brand);
-  font-size: 10px;
+.form-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--door-accent);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  letter-spacing: 0.18em;
 }
 
-.login-head h2 {
+.form-kicker__line {
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.form-head h1 {
   margin: 0 0 6px;
-  color: var(--zx-ink);
   font-family: var(--zx-serif);
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 38px;
+  letter-spacing: 0.06em;
 }
 
-.login-desc {
+.form-desc {
   margin: 0;
+  color: var(--zx-soft);
+  font-size: 13px;
+}
+
+.paper-form {
+  gap: 18px;
+  width: min(380px, 100%);
+}
+
+.field__error {
+  margin-left: 2px;
+  color: var(--zx-danger);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.control {
+  position: relative;
+  display: block;
+}
+
+.control__icon {
+  position: absolute;
+  top: 50%;
+  left: 13px;
+  width: 17px;
+  height: 17px;
+  transform: translateY(-50%);
+  color: var(--zx-soft);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  transition: color 0.18s ease;
+}
+
+.paper-form input {
+  height: 46px;
+  padding-left: 38px;
+  border-color: var(--zx-line-strong);
+  background: var(--zx-bg);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    background-color 0.18s ease;
+}
+
+.paper-form input::placeholder {
+  color: color-mix(in srgb, var(--zx-soft) 62%, transparent);
+}
+
+.paper-form input:focus {
+  border-color: var(--door-accent);
+  outline: none;
+  background: var(--zx-paper);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--door-accent) 14%, transparent);
+}
+
+.paper-form input[aria-invalid='true'] {
+  border-color: var(--zx-danger);
+}
+
+.paper-form input[aria-invalid='true']:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--zx-danger) 14%, transparent);
+}
+
+.control:focus-within .control__icon {
+  color: var(--door-accent);
+}
+
+.control:has(input[aria-invalid='true']) .control__icon {
+  color: var(--zx-danger);
+}
+
+.control:has(input:disabled) {
+  opacity: 0.7;
+}
+
+.control input {
+  width: 100%;
+}
+
+.control:has(.password__toggle) input {
+  padding-right: 48px;
+}
+
+.password__toggle {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--zx-soft);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition:
+    color 0.18s ease,
+    background-color 0.18s ease;
+}
+
+.password__toggle svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.password__toggle:hover {
+  background: var(--door-tint);
+  color: var(--door-accent);
+}
+
+.signin__submit {
+  height: 46px;
+  margin-top: 6px;
+  gap: 8px;
+  border: 1px solid var(--door-accent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--door-accent) 90%, #fff) 0%, var(--door-accent) 100%);
+  color: var(--zx-brand-ink);
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--door-accent) 20%, transparent);
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    filter 0.16s ease;
+}
+
+.signin__submit:hover:not(:disabled) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--door-accent) 90%, #fff) 0%, var(--door-accent) 100%);
+  filter: brightness(1.05);
+  box-shadow: 0 12px 24px color-mix(in srgb, var(--door-accent) 26%, transparent);
+}
+
+.signin__submit:active:not(:disabled) {
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--door-accent) 18%, transparent);
+  transform: translateY(1px);
+}
+
+.signin__submit-arrow {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.18s ease;
+}
+
+.signin__submit:hover:not(:disabled) .signin__submit-arrow {
+  transform: translateX(3px);
+}
+
+.demo {
+  width: min(380px, 100%);
+  margin-top: 16px;
+  border: 1px dashed var(--zx-line-strong);
+  border-radius: var(--zx-radius-card);
+  background: color-mix(in srgb, var(--zx-tint) 32%, transparent);
   color: var(--zx-soft);
   font-size: 12px;
 }
 
-.demo-accounts {
-  margin: 0 0 20px;
-  padding: 12px;
-  border: 1px dashed #cfdae6;
-  border-radius: 4px;
-  background: #f7fafc;
-}
-
-.demo-head {
+.demo summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
 }
 
-.demo-title {
-  margin: 0;
-  color: var(--zx-ink);
-  font-size: 12px;
-  font-weight: 600;
+.demo summary::-webkit-details-marker {
+  display: none;
 }
 
-.demo-pass {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--zx-tint);
-  color: var(--zx-brand);
-  font-size: 10px;
+.demo summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.18s ease;
 }
 
-.demo-grid {
+.demo[open] summary::after {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+.demo__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
+  padding: 0 12px 12px;
 }
 
-.demo-account {
+.demo__item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 9px;
+  padding: 7px 10px;
   border: 1px solid var(--zx-line);
-  border-radius: 3px;
+  border-radius: 6px;
   background: var(--zx-paper);
-  cursor: pointer;
-  text-align: left;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.demo-account:hover,
-.demo-account--active {
-  border-color: var(--zx-brand);
-  box-shadow: inset 0 0 0 1px var(--zx-brand);
-}
-
-.demo-role {
   color: var(--zx-soft);
-  font-size: 11px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    color 0.16s ease;
 }
 
-.demo-account code {
+.demo__item:hover,
+.demo__item.is-active {
+  border-color: var(--door-accent);
+  box-shadow: inset 0 0 0 1px var(--door-accent);
+  color: var(--door-accent);
+}
+
+.demo__item code {
   color: var(--zx-ink);
   font-family: var(--zx-font);
-  font-size: 12px;
   font-weight: 600;
 }
 
-.login-form {
-  display: grid;
-  gap: 13px;
-}
-
-.login-form .field {
-  display: block;
-}
-
-.login-form .field__label {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--zx-soft);
-  font-size: 11px;
-}
-
-.login-form input {
-  width: 100%;
-  height: 42px;
-  padding: 0 12px;
-  border: 1px solid var(--zx-line);
-  border-radius: 3px;
-  outline: none;
-  background: #ffffff;
-  color: var(--zx-ink);
-  font: inherit;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.login-form input:focus {
-  border-color: var(--zx-brand);
-  box-shadow: 0 0 0 3px rgb(32 78 120 / 11%);
-}
-
-.login-submit {
-  width: 100%;
-  height: 44px;
-  margin-top: 3px;
-  font-size: 14px;
-  letter-spacing: 0.08em;
-}
-
-.login-hint {
-  margin: 18px 0 0;
-  padding-top: 14px;
+.signin__foot {
+  width: min(380px, 100%);
+  margin: 22px 0 0;
+  padding-top: 16px;
   border-top: 1px dashed var(--zx-line);
   color: var(--zx-soft);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.7;
 }
 
-@media (max-width: 760px) {
-  .login-shell {
+@keyframes signin-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .signin__shell {
     grid-template-columns: 1fr;
     min-height: 0;
   }
 
-  .brand-panel {
-    padding: 24px 24px 22px;
+  .art {
+    max-height: 212px;
+    padding: 20px 24px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--zx-line);
   }
 
-  .brand-copy {
-    margin-top: 26px;
+  .art__stage {
+    padding: 6px 0;
   }
 
-  .brand-copy h1 {
-    margin-bottom: 8px;
-    font-size: 30px;
-  }
-
-  .brand-copy p,
-  .brand-points,
-  .brand-foot {
+  /* 窄屏改为横向短幅，避免圆形装饰压到题记 */
+  .art__halo {
     display: none;
   }
 
-  .login-card {
-    padding: 26px 24px 24px;
+  .art__canvas {
+    width: min(30%, 170px);
+  }
+
+  .art__seal {
+    right: 18px;
+    bottom: 14px;
+  }
+
+  .art__verse {
+    font-size: 14px;
+  }
+
+  .form-panel {
+    justify-content: flex-start;
+    padding: 26px 24px;
+  }
+
+  .paper-form,
+  .demo,
+  .signin__foot {
+    width: min(520px, 100%);
+  }
+}
+
+@media (max-width: 767px) {
+  .signin {
+    padding: 14px 16px 22px;
+  }
+
+  .signin__top {
+    min-height: 32px;
+  }
+
+  .signin__brand {
+    font-size: 13px;
+    letter-spacing: 0.16em;
+  }
+
+  .art {
+    max-height: 104px;
+    padding: 14px 18px 12px;
+  }
+
+  .art__stage,
+  .art__seal {
+    display: none;
+  }
+
+  .art__verse {
+    margin-top: auto;
+    font-size: 13px;
+    letter-spacing: 0.14em;
+  }
+
+  .form-panel {
+    padding: 22px 18px 24px;
+  }
+
+  .form-head {
+    margin-bottom: 18px;
+  }
+
+  .form-head h1 {
+    font-size: 22px;
+    line-height: 32px;
+  }
+
+  .paper-form {
+    gap: 16px;
+  }
+
+  .signin__foot {
+    margin-top: 18px;
   }
 }
 </style>

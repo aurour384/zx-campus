@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { fetchClasses, fetchRoster } from '@/modules/academic/api/directory';
 import type { ClassView, StudentView } from '@/modules/academic/types';
 import {
@@ -74,6 +74,37 @@ const dueEdit = reactive({ dueAt: '', reason: '' });
 const submissionDetail = ref<SubmissionDetailView | null>(null);
 const reviewing = ref(false);
 const reviewForm = reactive({ comment: '', requiredFix: '' });
+
+/** 常用评语：本机模板，插入后可继续修改；不代表服务端已保存的教师模板。 */
+const commentTemplates = [
+  '完成度好，结构可以再精简，注意边界情况。',
+  '请补齐失败提示与重试入口，保证流程完整。',
+  '分支或附件与提交说明不一致，请核对后重新提交。',
+];
+
+/** 本轮待审队列：连续批改按待审顺序切换，不把已通过或已退回的版本混入。 */
+const pendingQueue = computed(() => pending.value.filter((row) => row.status === 'SUBMITTED'));
+
+const currentQueueIndex = computed(() =>
+  pendingQueue.value.findIndex((row) => row.submissionId === submissionDetail.value?.submissionId),
+);
+
+const remainingCount = computed(() => {
+  const index = currentQueueIndex.value;
+  return index < 0 ? pendingQueue.value.length : pendingQueue.value.length - index - 1;
+});
+
+function insertTemplate(text: string): void {
+  const current = reviewForm.comment.trim();
+  reviewForm.comment = current ? `${current}\n${text}` : text;
+}
+
+async function openNeighbor(offset: number): Promise<void> {
+  const next = pendingQueue.value[currentQueueIndex.value + offset];
+  if (next) {
+    await openSubmission(next.submissionId);
+  }
+}
 
 function messageOf(err: unknown): string {
   return err instanceof Error && err.message ? err.message : '请求失败，请稍后重试';
@@ -725,11 +756,46 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <h3 class="sub-title">下结论（仅作用于 V{{ submissionDetail.versionNo }}）</h3>
+          <div class="queue-bar">
+            <h3 class="sub-title">下结论（仅作用于 V{{ submissionDetail.versionNo }}）</h3>
+            <div class="queue-bar__actions">
+              <span class="queue-bar__count">
+                本轮剩余 {{ remainingCount }} 份<template v-if="currentQueueIndex >= 0"> · 第 {{ currentQueueIndex + 1 }} / {{ pendingQueue.length }} 份</template>
+              </span>
+              <button
+                type="button"
+                class="btn btn--small btn--ghost"
+                :disabled="currentQueueIndex <= 0"
+                @click="openNeighbor(-1)"
+              >
+                上一条
+              </button>
+              <button
+                type="button"
+                class="btn btn--small btn--ghost"
+                :disabled="currentQueueIndex < 0 || currentQueueIndex >= pendingQueue.length - 1"
+                @click="openNeighbor(1)"
+              >
+                下一条
+              </button>
+            </div>
+          </div>
           <p v-if="submissionDetail.latestReview" class="banner banner--info" role="status">
             该版本已有结论，再次提交会作为改判新增一轮，旧结论保留并标记被取代。
           </p>
           <form class="paper-form" @submit.prevent="submitReview('PASSED')">
+            <div class="templates">
+              <span class="templates__label">常用评语（本机模板）</span>
+              <button
+                v-for="template in commentTemplates"
+                :key="template"
+                type="button"
+                class="templates__item"
+                @click="insertTemplate(template)"
+              >
+                {{ template }}
+              </button>
+            </div>
             <label class="field">
               <span class="field__label">审核意见</span>
               <textarea v-model="reviewForm.comment" rows="2" placeholder="写清问题与需改进点；通过时写评语"></textarea>
@@ -778,6 +844,63 @@ onUnmounted(() => {
 .sub-title {
   margin: 18px 0 10px;
   font-size: 15px;
+}
+
+.queue-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 18px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--zx-line);
+}
+
+.queue-bar .sub-title {
+  margin: 0;
+}
+
+.queue-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.queue-bar__count {
+  color: var(--zx-soft);
+  font-size: 12px;
+}
+
+.templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.templates__label {
+  width: 100%;
+  color: var(--zx-soft);
+  font-size: 12px;
+}
+
+.templates__item {
+  padding: 4px 10px;
+  border: 1px dashed var(--zx-line-strong);
+  border-radius: var(--zx-radius-control);
+  background: var(--zx-paper);
+  color: var(--zx-soft);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.templates__item:hover {
+  border-color: var(--zx-brand);
+  color: var(--zx-brand);
+  background: var(--zx-tint);
 }
 
 .row-between {

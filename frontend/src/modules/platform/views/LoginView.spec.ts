@@ -13,8 +13,11 @@ describe('LoginView 演示账号', () => {
     setActivePinia(createPinia());
   });
 
-  it('点击演示账号直接填入账号与统一密码', async () => {
-    const wrapper = mount(LoginView);
+  it('只展示当前端的样例，点击后填入账号与统一密码', async () => {
+    const wrapper = mount(LoginView, { props: { role: 'TEACHER' } });
+    expect(wrapper.text()).toContain('教师端登录');
+    expect(wrapper.find('[data-test="demo-account-admin"]').exists()).toBe(false);
+
     await wrapper.find('[data-test="demo-account-teacher"]').trigger('click');
 
     const inputs = wrapper.findAll('input');

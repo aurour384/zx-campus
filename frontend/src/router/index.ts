@@ -2,14 +2,23 @@ import { createRouter, createWebHistory } from 'vue-router';
 import DirectoryView from '@/modules/academic/views/DirectoryView.vue';
 import { useAuthStore } from '@/modules/platform/stores/auth';
 import { isRoleAllowed } from '@/modules/platform/utils/routeAccess';
+import { roleFromSlug } from '@/modules/platform/utils/roleMeta';
+import type { RoleCode } from '@/modules/platform/utils/theme';
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
       path: '/login',
+      name: 'login-entry',
+      component: () => import('@/modules/platform/views/RoleEntryView.vue'),
+      meta: { title: '选择身份', public: true },
+    },
+    {
+      path: '/login/:role(admin|teacher|student)',
       name: 'platform-login',
       component: () => import('@/modules/platform/views/LoginView.vue'),
+      props: (route) => ({ role: (roleFromSlug(String(route.params.role)) ?? 'STUDENT') as RoleCode }),
       meta: { title: '登录', public: true },
     },
     {
@@ -163,7 +172,11 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const auth = useAuthStore();
   if (to.meta.public === true) {
-    if (to.name === 'platform-login' && auth.user !== null) {
+    if (!auth.loaded) {
+      await auth.loadCurrentUser();
+    }
+    // 已有有效会话访问登录页时回到当前首页，换端走身份菜单。
+    if (auth.user !== null && to.path.startsWith('/login')) {
       return { path: '/' };
     }
     return true;
@@ -172,7 +185,7 @@ router.beforeEach(async (to) => {
     await auth.loadCurrentUser();
   }
   if (auth.user === null) {
-    return { name: 'platform-login', query: { redirect: to.fullPath } };
+    return { name: 'login-entry', query: { redirect: to.fullPath } };
   }
   if (!isRoleAllowed(to.meta.roles, auth.user.activeRole)) {
     // 菜单隐藏之外再按当前活动角色拦截直接输入 URL 访问（后端接口仍会二次校验）。

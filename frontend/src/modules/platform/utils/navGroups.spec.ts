@@ -33,18 +33,20 @@ const ALL_CODES = [
 const adminMenus = ALL_CODES.map((code, index) => menu(code, `/${code.replace(/\./g, '/')}`, index + 1));
 
 describe('buildNavGroups', () => {
-  it('把管理员全部菜单收进六个一级目录且不落「其他」', () => {
+  it('把管理员授权菜单收进七个一级目录且不落「其他」', () => {
     const groups = buildNavGroups('ADMIN', adminMenus);
     expect(groups.map((group) => group.key)).toEqual([
       'school',
       'planning',
       'archive',
       'supervision',
+      'accounts',
+      'settings',
       'intelligence',
-      'platform',
     ]);
     const codes = groups.flatMap((group) => group.items.map((item) => item.code));
-    expect(codes.sort()).toEqual([...ALL_CODES].sort());
+    // 消息与待办由顶栏唯一承载，不再进入一级目录。
+    expect(codes.sort()).toEqual([...ALL_CODES].filter((code) => code !== 'platform.messages').sort());
     expect(groups.some((group) => group.key === 'other')).toBe(false);
   });
 
@@ -66,10 +68,8 @@ describe('buildNavGroups', () => {
   it('只展示授权菜单，空目录被丢弃', () => {
     const student = [menu('teaching.student', '/teaching/student', 4), menu('platform.messages', '/platform/messages', 15)];
     const groups = buildNavGroups('STUDENT', student);
-    expect(groups.map((group) => group.key)).toEqual(['study', 'personal']);
-    expect(groups.find((group) => group.key === 'personal')?.items.map((item) => item.code)).toEqual([
-      'platform.messages',
-    ]);
+    expect(groups.map((group) => group.key)).toEqual(['assignment']);
+    expect(groups[0].items.map((item) => item.code)).toEqual(['teaching.student']);
   });
 
   it('未纳入分组的授权菜单进入「其他」，不丢失', () => {

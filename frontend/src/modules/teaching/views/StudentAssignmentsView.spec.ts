@@ -119,7 +119,7 @@ describe('StudentAssignmentsView 退回与补交', () => {
     expect(wrapper.find('[data-test="returned-review"]').text()).toContain('分支里没有需求文档');
     expect(wrapper.find('[data-test="required-fix"]').text()).toContain('补需求文档后重新提交');
     expect(wrapper.find('[data-test="submit-assignment"]').text()).toContain('补交第 2 版');
-    expect(wrapper.find('[data-test="version-history"]').text()).toContain('已退回');
+    expect(wrapper.find('[data-test="version-history"]').text()).toContain('需修改');
   });
 
   it('补交后回执显示新版本并回看 V1 的退回意见', async () => {
