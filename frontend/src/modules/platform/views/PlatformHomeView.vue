@@ -63,8 +63,8 @@ function assignmentStatus(row: MyAssignmentView): string {
 }
 
 function statusTagClass(row: MyAssignmentView): string {
-  if (row.mySubmissionStatus === 'RETURNED') return 'tag--alert';
-  if (row.mySubmissionStatus === 'PASSED') return 'tag--ok';
+  if (row.mySubmissionStatus === 'RETURNED') return 'tag--danger';
+  if (row.mySubmissionStatus === 'PASSED') return 'tag--success';
   if (row.mySubmissionStatus === 'SUBMITTED') return 'tag--warn';
   return '';
 }
@@ -205,141 +205,146 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="today">
-    <header class="today__head">
-      <p class="today__date">{{ dateText }} · {{ roleText }}端</p>
-      <h1 class="today__title">{{ title }}</h1>
-      <p class="today__guide">{{ guide }}</p>
+  <section class="page home">
+    <header class="page__head">
+      <p class="page__kicker">{{ roleText }}端 · {{ dateText }}</p>
+      <h1 class="page__title">{{ title }}</h1>
+      <p class="page__lede">{{ guide }}</p>
     </header>
 
-    <!-- 学生：本周学习 -->
+    <!-- 学生：今天要完成 -->
     <template v-if="isStudent">
-      <div class="grid">
-        <section class="card">
-          <div class="card__head">
-            <h2>先处理</h2>
-            <router-link class="card__more" to="/teaching/student">全部</router-link>
+      <div class="grid-2">
+        <section class="panel panel--main">
+          <div class="panel__head">
+            <h2 class="panel__title">今天要完成</h2>
+            <router-link class="panel__more" to="/teaching/student">全部作业</router-link>
           </div>
-          <p v-if="studentLoading" class="card__state">正在获取本人作业…</p>
-          <p v-else-if="studentError" class="card__state">
+          <p v-if="studentLoading" class="state">正在获取本人作业…</p>
+          <p v-else-if="studentError" class="state">
             {{ studentError }}
-            <button type="button" class="text-button" @click="loadStudent">重试</button>
+            <button type="button" class="link-btn" @click="loadStudent">重试</button>
           </p>
-          <p v-else-if="pendingWork.length === 0" class="card__state">
-            今天的作业都处理好了。<router-link to="/teaching/student">查看已提交</router-link>
+          <p v-else-if="pendingWork.length === 0" class="state">
+            今天的作业都处理好了。<router-link class="inline-link" to="/teaching/student">查看已提交</router-link>
           </p>
-          <ul v-else class="todo">
-            <li v-for="row in pendingWork" :key="row.batchId" class="todo__row" :class="{ 'todo__row--returned': row.mySubmissionStatus === 'RETURNED' }">
-              <div class="todo__head">
+          <ul v-else class="task-list">
+            <li
+              v-for="row in pendingWork"
+              :key="row.batchId"
+              class="task-row"
+              :class="{ 'task-row--due': row.mySubmissionStatus === 'RETURNED' }"
+            >
+              <div class="task-row__head">
                 <span class="tag" :class="statusTagClass(row)">{{ assignmentStatus(row) }}</span>
-                <strong class="todo__title">{{ row.title }}</strong>
-                <span class="todo__due">{{ shortTime(row.dueAt) }} 截止</span>
+                <strong class="task-row__title">{{ row.title }}</strong>
+                <span class="task-row__due">{{ shortTime(row.dueAt) }} 截止</span>
               </div>
-              <p v-if="row.reviewRequiredFix" class="todo__fix">需补齐：{{ row.reviewRequiredFix }}</p>
-              <router-link class="todo__action" to="/teaching/student">
+              <p v-if="row.reviewRequiredFix" class="task-row__note">需补齐：{{ row.reviewRequiredFix }}</p>
+              <router-link class="task-row__action" to="/teaching/student">
                 {{ row.mySubmissionStatus === 'RETURNED' ? '查看修改要求' : row.mySubmissionStatus ? '看回执' : '去提交' }}
               </router-link>
             </li>
           </ul>
-          <p v-if="progress" class="card__foot">
+          <p v-if="progress" class="panel__foot">
             课程{{ progress.learned ? '已学（已确认）' : '已学：教师尚未确认' }}
           </p>
         </section>
 
-        <section class="card">
-          <div class="card__head">
-            <h2>最近批注</h2>
-            <span v-if="latestReview" class="card__hint">{{ shortTime(latestReview.reviewedAt) }}</span>
+        <section class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">老师留了反馈</h2>
+            <span v-if="latestReview" class="panel__hint">{{ shortTime(latestReview.reviewedAt) }}</span>
           </div>
-          <p v-if="studentLoading" class="card__state">正在获取…</p>
+          <p v-if="studentLoading" class="state">正在获取…</p>
           <template v-else-if="latestReview">
-            <blockquote class="annotation">
-              {{ latestReview.reviewComment }}
-            </blockquote>
-            <p class="annotation__sign">
-              任课教师 · 写给 V{{ latestReview.myVersionNo ?? 1 }}
-            </p>
-            <p v-if="latestReview.reviewRequiredFix" class="annotation__fix">
-              需补齐：{{ latestReview.reviewRequiredFix }}
-            </p>
-            <p v-if="daysAgo(latestReview.reviewedAt) > 0" class="card__hint">
-              退回已 {{ daysAgo(latestReview.reviewedAt) }} 天
-            </p>
-            <router-link class="card__action" to="/teaching/student">去补交</router-link>
+            <blockquote class="note note--quote">{{ latestReview.reviewComment }}</blockquote>
+            <p class="note__sign">任课教师 · 写给 V{{ latestReview.myVersionNo ?? 1 }}</p>
+            <p v-if="latestReview.reviewRequiredFix" class="note__fix">需补齐：{{ latestReview.reviewRequiredFix }}</p>
+            <p v-if="daysAgo(latestReview.reviewedAt) > 0" class="panel__hint">退回已 {{ daysAgo(latestReview.reviewedAt) }} 天</p>
+            <router-link class="btn btn--small" to="/teaching/student">去补交</router-link>
           </template>
-          <p v-else class="card__state">暂时没有新的批注。</p>
+          <p v-else class="state">暂时没有新的反馈。</p>
         </section>
       </div>
 
-      <section v-if="groups.length > 0" class="card">
-        <div class="card__head">
-          <h2>继续学习</h2>
-        </div>
-        <div class="entries">
-          <router-link v-for="item in groups.flatMap((group) => group.items)" :key="item.id" class="entry" :to="item.path ?? '/'">
-            {{ item.name }}
-          </router-link>
-        </div>
-      </section>
+      <div class="grid-2">
+        <section class="panel">
+          <div class="panel__head"><h2 class="panel__title">本周小结</h2></div>
+          <p v-if="progress" class="state">
+            课程{{ progress.learned ? '已学（已确认）' : '已学：教师尚未确认' }}；{{
+              pendingWork.length > 0 ? `今天还有 ${pendingWork.length} 项要做` : '今天的作业都处理好了'
+            }}。
+          </p>
+          <p v-else class="state">开始完成本班作业后，这里会显示本周进度。</p>
+        </section>
+
+        <section v-if="groups.length > 0" class="panel">
+          <div class="panel__head"><h2 class="panel__title">我的入口</h2></div>
+          <div class="entries">
+            <router-link v-for="item in groups.flatMap((group) => group.items)" :key="item.id" class="entry" :to="item.path ?? '/'">
+              {{ item.name }}
+            </router-link>
+          </div>
+        </section>
+      </div>
     </template>
 
     <!-- 教师：今日教学 -->
     <template v-else-if="isTeacher">
-      <div class="grid">
-        <section class="card">
-          <div class="card__head">
-            <h2>待我批改</h2>
-            <router-link class="card__more" to="/teaching/teacher">查看全部</router-link>
+      <div class="grid-2">
+        <section class="panel panel--main">
+          <div class="panel__head">
+            <h2 class="panel__title">待我批改</h2>
+            <router-link class="panel__more" to="/teaching/teacher">查看全部</router-link>
           </div>
-          <p v-if="teacherLoading" class="card__state">正在获取待批队列…</p>
-          <p v-else-if="batchError" class="card__state">
+          <p v-if="teacherLoading" class="state">正在获取待批队列…</p>
+          <p v-else-if="batchError" class="state">
             {{ batchError }}
-            <button type="button" class="text-button" @click="loadTeacher">重试</button>
+            <button type="button" class="link-btn" @click="loadTeacher">重试</button>
           </p>
-          <p v-else-if="waitingBatches.length === 0" class="card__state">当前没有待批作业。</p>
-          <ul v-else class="todo">
-            <li v-for="batch in waitingBatches" :key="batch.batchId" class="todo__row">
-              <div class="todo__head">
+          <p v-else-if="waitingBatches.length === 0" class="state">当前没有待批作业。</p>
+          <ul v-else class="task-list">
+            <li v-for="batch in waitingBatches" :key="batch.batchId" class="task-row">
+              <div class="task-row__head">
                 <span class="tag tag--warn">待审 {{ batch.pendingCount }} 份</span>
-                <strong class="todo__title">{{ batch.title }}</strong>
+                <strong class="task-row__title">{{ batch.title }}</strong>
               </div>
-              <p class="todo__meta">
+              <p class="task-row__meta">
                 截止 {{ shortTime(batch.dueAt) }}
-                <span v-if="hoursLate(batch.dueAt) > 0" class="todo__late">已逾期 {{ hoursLate(batch.dueAt) }} 小时</span>
+                <span v-if="hoursLate(batch.dueAt) > 0" class="task-row__late">已逾期 {{ hoursLate(batch.dueAt) }} 小时</span>
               </p>
-              <router-link class="todo__action" to="/teaching/teacher">继续批改</router-link>
+              <router-link class="task-row__action" to="/teaching/teacher">继续批改</router-link>
             </li>
           </ul>
-          <p v-if="!teacherLoading && !batchError" class="card__foot">本轮共 {{ pendingTotal }} 份待批</p>
+          <p v-if="!teacherLoading && !batchError" class="panel__foot">本轮共 {{ pendingTotal }} 份待批</p>
         </section>
 
-        <section class="card">
-          <div class="card__head">
-            <h2>待跟进</h2>
-            <router-link class="card__more" to="/teaching/questions">全部</router-link>
+        <section class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">课堂问题</h2>
+            <router-link class="panel__more" to="/teaching/questions">全部</router-link>
           </div>
-          <p v-if="teacherLoading" class="card__state">正在获取课堂疑问…</p>
-          <p v-else-if="questionError" class="card__state">
+          <p v-if="teacherLoading" class="state">正在获取课堂疑问…</p>
+          <p v-else-if="questionError" class="state">
             {{ questionError }}
-            <button type="button" class="text-button" @click="loadTeacher">重试</button>
+            <button type="button" class="link-btn" @click="loadTeacher">重试</button>
           </p>
-          <p v-else-if="openQuestions.length === 0" class="card__state">暂无待反馈的疑问。</p>
-          <ul v-else class="todo">
-            <li v-for="question in openQuestions" :key="question.questionId" class="todo__row">
-              <blockquote class="annotation annotation--compact">{{ question.content }}</blockquote>
-              <p class="todo__meta">
+          <p v-else-if="openQuestions.length === 0" class="state">暂无待反馈的疑问。</p>
+          <ul v-else class="task-list">
+            <li v-for="question in openQuestions" :key="question.questionId" class="task-row">
+              <blockquote class="note note--quote note--compact">{{ question.content }}</blockquote>
+              <p class="task-row__meta">
                 {{ question.studentName ?? '学生' }} · {{ question.knowledgePoint ?? question.className ?? '课堂疑问' }}
               </p>
-              <router-link class="todo__action" to="/teaching/questions">写反馈</router-link>
+              <router-link class="task-row__action" to="/teaching/questions">写反馈</router-link>
             </li>
           </ul>
         </section>
       </div>
 
-      <section v-if="groups.length > 0" class="card">
-        <div class="card__head">
-          <h2>教学入口</h2>
-        </div>
+      <section v-if="groups.length > 0" class="panel">
+        <div class="panel__head"><h2 class="panel__title">教学入口</h2></div>
         <div class="entries">
           <router-link v-for="item in groups.flatMap((group) => group.items)" :key="item.id" class="entry" :to="item.path ?? '/'">
             {{ item.name }}
@@ -350,34 +355,32 @@ onMounted(() => {
 
     <!-- 管理员：例外处理 -->
     <template v-else>
-      <div class="grid grid--admin">
-        <section class="card">
-          <div class="card__head">
-            <h2>待处理</h2>
-            <router-link class="card__more" to="/platform/messages">消息中心</router-link>
+      <div class="grid-2">
+        <section class="panel panel--main">
+          <div class="panel__head">
+            <h2 class="panel__title">待处理</h2>
+            <router-link class="panel__more" to="/platform/messages">消息中心</router-link>
           </div>
-          <p v-if="adminLoading" class="card__state">正在获取待办…</p>
-          <p v-else-if="adminError" class="card__state">
+          <p v-if="adminLoading" class="state">正在获取待办…</p>
+          <p v-else-if="adminError" class="state">
             {{ adminError }}
-            <button type="button" class="text-button" @click="loadAdmin">重试</button>
+            <button type="button" class="link-btn" @click="loadAdmin">重试</button>
           </p>
-          <p v-else-if="todos.length === 0" class="card__state">暂无待办事项。</p>
-          <ul v-else class="todo">
-            <li v-for="todo in todos.slice(0, 6)" :key="todo.messageId" class="todo__row">
-              <div class="todo__head">
-                <strong class="todo__title">{{ todo.title }}</strong>
-                <span class="todo__due">{{ shortTime(todo.createdAt) }}</span>
+          <p v-else-if="todos.length === 0" class="state">暂无待办事项。</p>
+          <ul v-else class="task-list">
+            <li v-for="todo in todos.slice(0, 6)" :key="todo.messageId" class="task-row">
+              <div class="task-row__head">
+                <strong class="task-row__title">{{ todo.title }}</strong>
+                <span class="task-row__due">{{ shortTime(todo.createdAt) }}</span>
               </div>
-              <p v-if="todo.content" class="todo__meta">{{ todo.content }}</p>
-              <router-link class="todo__action" :to="todo.actionPath ?? '/platform/messages'">查看原事项</router-link>
+              <p v-if="todo.content" class="task-row__meta">{{ todo.content }}</p>
+              <router-link class="task-row__action" :to="todo.actionPath ?? '/platform/messages'">查看原事项</router-link>
             </li>
           </ul>
         </section>
 
-        <section class="card">
-          <div class="card__head">
-            <h2>常用入口</h2>
-          </div>
+        <section class="panel">
+          <div class="panel__head"><h2 class="panel__title">常用入口</h2></div>
           <div v-for="group in groups" :key="group.key" class="entry-group">
             <p class="entry-group__label">{{ group.label }}</p>
             <div class="entries">
@@ -386,7 +389,7 @@ onMounted(() => {
               </router-link>
             </div>
           </div>
-          <p v-if="groups.length === 0" class="card__state">当前身份暂无可用菜单，请联系管理员分配。</p>
+          <p v-if="groups.length === 0" class="state">当前身份暂无可用菜单，请联系管理员分配。</p>
         </section>
       </div>
     </template>
@@ -394,215 +397,133 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.today {
+.home {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
-.today__head {
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--zx-line);
+.panel--main {
+  border-top: 2px solid var(--zx-brand);
 }
 
-.today__date {
-  margin: 0;
+.state {
+  margin: 4px 0;
   color: var(--zx-soft);
   font-size: 13px;
+  line-height: 1.8;
 }
 
-.today__title {
-  margin: 4px 0 6px;
-  font-family: var(--zx-serif);
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 42px;
-}
-
-.today__guide {
-  margin: 0;
-  color: var(--zx-soft);
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: 16px;
-  align-items: start;
-}
-
-.grid--admin {
-  grid-template-columns: 1fr 1.2fr;
-}
-
-.card {
-  padding: 16px 18px 18px;
-  border: 1px solid var(--zx-line);
-  border-radius: var(--zx-radius-card);
-  background: var(--zx-paper);
-}
-
-.card__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
-.card__head h2 {
-  margin: 0;
-  font-family: var(--zx-serif);
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 28px;
-}
-
-.card__more,
-.card__action {
+.inline-link,
+.link-btn {
   color: var(--zx-brand);
-  font-size: 13px;
   text-decoration: none;
 }
 
-.card__more:hover,
-.card__action:hover {
-  text-decoration: underline;
-}
-
-.card__hint {
-  color: var(--zx-soft);
-  font-size: 12px;
-}
-
-.card__state {
-  margin: 0;
-  padding: 10px 0 6px;
-  color: var(--zx-soft);
+.link-btn {
+  border: 0;
+  background: transparent;
+  font: inherit;
   font-size: 13px;
+  cursor: pointer;
 }
 
-.card__state a {
-  color: var(--zx-brand);
-}
-
-.card__foot {
-  margin: 12px 0 0;
-  padding-top: 10px;
-  border-top: 1px dashed var(--zx-line);
-  color: var(--zx-soft);
-  font-size: 12px;
-}
-
-.card__action {
-  display: inline-block;
-  margin-top: 12px;
-  font-weight: 600;
-}
-
-.todo {
+.task-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.todo__row {
-  padding: 10px 0 10px 12px;
-  border-left: 2px solid var(--zx-line);
-}
-
-.todo__row + .todo__row {
-  border-top: 1px dashed var(--zx-line);
-}
-
-.todo__row--returned {
-  border-left-color: var(--zx-annotation);
-  background: linear-gradient(90deg, var(--zx-annotation-bg) 0%, transparent 42%);
-}
-
-.todo__head {
+.task-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--zx-line);
+}
+
+.task-row:last-child {
+  border-bottom: 0;
+}
+
+.task-row--due {
+  border-left: 2px solid var(--zx-danger);
+  padding-left: 10px;
+}
+
+.task-row__head {
+  display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
-.todo__title {
-  color: var(--zx-ink);
-  font-size: 15px;
+.task-row__title {
+  font-size: 14px;
   font-weight: 600;
 }
 
-.todo__due {
+.task-row__due {
   margin-left: auto;
-  color: var(--zx-due);
+  color: var(--zx-soft);
   font-size: 12px;
   white-space: nowrap;
 }
 
-.todo__meta {
-  margin: 6px 0 0;
+.task-row__meta {
+  margin: 0;
   color: var(--zx-soft);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
-.todo__late {
-  margin-left: 8px;
-  color: var(--zx-annotation);
+.task-row__late {
+  color: var(--zx-due);
 }
 
-.todo__fix {
-  margin: 6px 0 0;
-  color: var(--zx-annotation);
-  font-size: 13px;
+.task-row__note {
+  margin: 0;
+  color: var(--zx-due);
+  font-size: 12.5px;
 }
 
-.todo__action {
-  display: inline-block;
-  margin-top: 8px;
+.task-row__action {
+  align-self: flex-start;
   color: var(--zx-brand);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
 }
 
-.todo__action:hover {
+.task-row__action:hover {
   text-decoration: underline;
 }
 
-.annotation {
+.note {
   margin: 0;
-  padding: 8px 12px;
-  border-left: 2px solid var(--zx-annotation);
-  background: var(--zx-annotation-bg);
+  padding: 10px 14px;
+  border-left: 2px solid var(--zx-brand);
+  background: var(--zx-tint);
   color: var(--zx-ink);
   font-size: 14px;
-  line-height: 26px;
-  white-space: pre-wrap;
+  line-height: 1.8;
 }
 
-.annotation--compact {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+.note--compact {
   font-size: 13px;
-  line-height: 22px;
 }
 
-.annotation__sign {
+.note__sign {
   margin: 8px 0 0;
-  color: var(--zx-annotation);
+  color: var(--zx-soft);
   font-size: 12px;
 }
 
-.annotation__fix {
-  margin: 6px 0 0;
-  color: var(--zx-ink);
-  font-size: 13px;
+.note__fix {
+  margin: 4px 0 0;
+  color: var(--zx-due);
+  font-size: 12.5px;
 }
 
 .entries {
@@ -613,52 +534,32 @@ onMounted(() => {
 
 .entry {
   padding: 6px 12px;
-  border: 1px solid var(--zx-line);
-  border-radius: var(--zx-radius-control);
-  background: var(--zx-paper);
-  color: var(--zx-brand);
-  font-size: 13px;
+  border: 1px solid var(--zx-line-strong);
+  border-radius: 999px;
+  color: var(--zx-soft);
+  font-size: 12.5px;
   text-decoration: none;
 }
 
 .entry:hover {
   border-color: var(--zx-brand);
-  background: var(--zx-tint);
+  color: var(--zx-brand);
 }
 
-.entry-group + .entry-group {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--zx-line);
+.entry-group {
+  margin-bottom: 12px;
 }
 
 .entry-group__label {
   margin: 0 0 6px;
   color: var(--zx-soft);
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  letter-spacing: 0.1em;
 }
 
-.text-button {
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  color: var(--zx-brand);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-@media (max-width: 1023px) {
-  .grid,
-  .grid--admin {
+@media (max-width: 900px) {
+  .grid-2 {
     grid-template-columns: 1fr;
-  }
-
-  .today__title {
-    font-size: 26px;
-    line-height: 36px;
   }
 }
 </style>

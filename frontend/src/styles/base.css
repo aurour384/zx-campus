@@ -1,162 +1,172 @@
 /* =====================================================================
-   知行课堂 · 国风书院设计令牌
-   宣纸（默认）/ 夜读两套主题；三端端色由 html[data-role] 绑定。
-   一屏约七成留给纸面与留白，两成浅色分区，一成重点与状态。
+   知行课堂 · 设计令牌（依据 design-document.html）
+   纸白/墨字/浅线、三端角色色（学生湖蓝 / 教师松绿 / 管理员黛蓝）
+   宣纸（默认）/ 夜读两套主题；角色色由 html[data-role] 绑定。
    ===================================================================== */
 
 :root {
-  /* 纸面与墨色 */
-  --zx-bg: #f7f4ec;
-  --zx-paper: #fffefa;
-  --zx-ink: #232f33;
-  --zx-soft: #535f62;
-  --zx-line: #dadbd2;
-  --zx-line-strong: #c3c5b9;
+  /* 纸面与墨色（2.1：纸白、墨字、浅线） */
+  --zx-bg: #f7f8f5;
+  --zx-paper: #ffffff;
+  --zx-ink: #24313a;
+  --zx-soft: #68767d;
+  --zx-line: #e2e7e3;
+  --zx-line-strong: #c9d2cc;
 
-  /* 端色：默认取黛蓝，按 html[data-role] 覆盖 */
-  --zx-brand: #344c6b;
+  /* 角色色：默认取管理员黛蓝，按 html[data-role] 覆盖 */
+  --zx-brand: #435a72;
   --zx-brand-ink: #ffffff;
-  --zx-tint: #e9edf4;
+  --zx-tint: #e9edf1;
 
-  /* 侧栏（教师浅松青 / 管理员深黛 / 学生取纸面） */
-  --zx-nav: #1d3147;
-  --zx-nav-bg: #1d3147;
-  --zx-nav-ink: #eaf0f7;
-  --zx-nav-muted: #a9bad0;
+  /* 侧栏：学生纸面 / 教师浅松 / 管理员深黛 */
+  --zx-nav: #2c3b48;
+  --zx-nav-bg: #2c3b48;
+  --zx-nav-ink: #f0f3f4;
+  --zx-nav-muted: #b4c1c6;
   --zx-nav-border: rgb(255 255 255 / 12%);
   --zx-nav-active-bg: rgb(255 255 255 / 10%);
   --zx-nav-active-ink: #ffffff;
   --zx-nav-hover-bg: rgb(255 255 255 / 6%);
 
-  /* 语义色：朱砂眉批 / 藤黄截止 / 石绿通过 / 藕紫辅助 / 绛红错误 */
-  --zx-annotation: #993d2b;
-  --zx-annotation-bg: #fbede6;
-  --zx-due: #805016;
-  --zx-due-bg: #fbf0d6;
-  --zx-pass: #286044;
-  --zx-pass-bg: #e6f2e7;
-  --zx-assist: #665079;
-  --zx-assist-bg: #f1ebf6;
-  --zx-danger: #a42638;
-  --zx-danger-bg: #fdecef;
+  /* 语义色：成功 / 提醒 / 退回 / 信息 / 成长 / 暖色点缀 */
+  --zx-annotation: #b84444;
+  --zx-annotation-bg: #f9ecec;
+  --zx-due: #956018;
+  --zx-due-bg: #f8f0df;
+  --zx-pass: #2f7a59;
+  --zx-pass-bg: #e8f2ec;
+  --zx-assist: #655d7e;
+  --zx-assist-bg: #efecf4;
+  --zx-info: #386776;
+  --zx-info-bg: #e8f1f3;
+  --zx-danger: #b84444;
+  --zx-danger-bg: #f9ecec;
 
   --zx-font: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
-  --zx-serif: 'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', SimSun, serif;
+  --zx-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'SimSun', serif;
 
-  --zx-radius-card: 8px;
-  --zx-radius-control: 6px;
-  --zx-shadow-float: 0 18px 48px rgb(24 34 38 / 14%);
+  /* 圆角（2.4：面板 14 / 卡 18 / 控件 9） */
+  --zx-radius-panel: 14px;
+  --zx-radius-card: 18px;
+  --zx-radius-control: 9px;
+  --zx-shadow-float: 0 18px 48px rgb(24 34 38 / 12%);
+
+  /* 布局（2.4：侧栏 248、内容最大 1440） */
+  --zx-sidebar-width: 248px;
+  --zx-content-max: 1440px;
 
   color-scheme: light;
 }
 
 /* 夜读主题 */
 html[data-theme='night'] {
-  --zx-bg: #151f24;
-  --zx-paper: #1d2a30;
-  --zx-ink: #f3f0e7;
-  --zx-soft: #bed0cf;
-  --zx-line: #42555b;
-  --zx-line-strong: #55696f;
+  --zx-bg: #111a20;
+  --zx-paper: #1a2530;
+  --zx-ink: #eef1ec;
+  --zx-soft: #a9b6b0;
+  --zx-line: #33434a;
+  --zx-line-strong: #45565d;
 
-  --zx-brand: #b6cdee;
-  --zx-brand-ink: #14242a;
-  --zx-tint: #29394e;
+  --zx-brand: #a8c3d9;
+  --zx-brand-ink: #12222b;
+  --zx-tint: #26343d;
 
-  --zx-nav: #101c29;
-  --zx-nav-bg: #101c29;
-  --zx-nav-ink: #eaf0f7;
-  --zx-nav-muted: #9db0c6;
+  --zx-nav: #0d1720;
+  --zx-nav-bg: #0d1720;
+  --zx-nav-ink: #e7edee;
+  --zx-nav-muted: #9cabb3;
   --zx-nav-border: rgb(255 255 255 / 10%);
   --zx-nav-active-bg: rgb(255 255 255 / 12%);
   --zx-nav-active-ink: #ffffff;
   --zx-nav-hover-bg: rgb(255 255 255 / 6%);
 
-  --zx-annotation: #ffb7a0;
-  --zx-annotation-bg: #462f2c;
-  --zx-due: #f7cf86;
-  --zx-due-bg: #43371f;
-  --zx-pass: #9fdeaf;
-  --zx-pass-bg: #223f32;
-  --zx-assist: #dec1f6;
-  --zx-assist-bg: #3d304a;
-  --zx-danger: #ffadb9;
-  --zx-danger-bg: #4b2830;
+  --zx-annotation: #f0a8a8;
+  --zx-annotation-bg: #3a2626;
+  --zx-due: #e8c07a;
+  --zx-due-bg: #3d3222;
+  --zx-pass: #8fd3ae;
+  --zx-pass-bg: #1f3a2c;
+  --zx-assist: #c9b8e6;
+  --zx-assist-bg: #322b3f;
+  --zx-info: #9cc6d2;
+  --zx-info-bg: #1e3339;
+  --zx-danger: #f0a8a8;
+  --zx-danger-bg: #3a2626;
 
   --zx-shadow-float: 0 18px 48px rgb(0 0 0 / 45%);
 
   color-scheme: dark;
 }
 
-/* 三端端色：黛蓝 / 松青 / 湖蓝 */
+/* 三端角色色：学生湖蓝 / 教师松绿 / 管理员黛蓝 */
 html[data-role='ADMIN'] {
-  --zx-brand: #344c6b;
+  --zx-brand: #435a72;
   --zx-brand-ink: #ffffff;
-  --zx-tint: #e9edf4;
-  --zx-nav: #1d3147;
-  --zx-nav-bg: #1d3147;
+  --zx-tint: #e9edf1;
+  --zx-nav: #2c3b48;
+  --zx-nav-bg: #2c3b48;
 }
 
 html[data-role='TEACHER'] {
-  --zx-brand: #226452;
+  --zx-brand: #4f7968;
   --zx-brand-ink: #ffffff;
-  --zx-tint: #e5f1e9;
-  --zx-nav: #edf4ef;
-  --zx-nav-bg: #edf4ef;
-  --zx-nav-ink: #1d3b33;
-  --zx-nav-muted: #5c7a70;
-  --zx-nav-border: #cfe2d6;
-  --zx-nav-active-bg: #ddebe2;
-  --zx-nav-active-ink: #14503f;
-  --zx-nav-hover-bg: #e4efe8;
+  --zx-tint: #e7f0eb;
+  --zx-nav: #eef3ef;
+  --zx-nav-bg: #eef3ef;
+  --zx-nav-ink: #2b3a33;
+  --zx-nav-muted: #5f7a6e;
+  --zx-nav-border: #d3e2d8;
+  --zx-nav-active-bg: #dfece4;
+  --zx-nav-active-ink: #2e5c4b;
+  --zx-nav-hover-bg: #e6f0e9;
 }
 
 html[data-role='STUDENT'] {
-  --zx-brand: #216381;
+  --zx-brand: #4d8192;
   --zx-brand-ink: #ffffff;
-  --zx-tint: #e4f1f6;
-  --zx-nav: #fffefa;
-  --zx-nav-bg: #fffefa;
-  --zx-nav-ink: #232f33;
-  --zx-nav-muted: #535f62;
-  --zx-nav-border: #dadbd2;
-  --zx-nav-active-bg: #e4f1f6;
-  --zx-nav-active-ink: #216381;
-  --zx-nav-hover-bg: #eef5f8;
+  --zx-tint: #e7f2f6;
+  --zx-nav: #fbfbf8;
+  --zx-nav-bg: #fbfbf8;
+  --zx-nav-ink: #24313a;
+  --zx-nav-muted: #68767d;
+  --zx-nav-border: #e2e7e3;
+  --zx-nav-active-bg: #e7f2f6;
+  --zx-nav-active-ink: #386b7c;
+  --zx-nav-hover-bg: #f2f6f4;
 }
 
 html[data-theme='night'][data-role='ADMIN'] {
-  --zx-brand: #b6cdee;
-  --zx-brand-ink: #14242a;
-  --zx-tint: #29394e;
-  --zx-nav: #101c29;
-  --zx-nav-bg: #101c29;
+  --zx-brand: #a8c3d9;
+  --zx-brand-ink: #12222b;
+  --zx-tint: #26343d;
+  --zx-nav: #0d1720;
+  --zx-nav-bg: #0d1720;
 }
 
 html[data-theme='night'][data-role='TEACHER'] {
-  --zx-brand: #91ddc0;
-  --zx-brand-ink: #14242a;
-  --zx-tint: #203f37;
-  --zx-nav: #17251f;
-  --zx-nav-bg: #17251f;
+  --zx-brand: #8fd3ae;
+  --zx-brand-ink: #12222b;
+  --zx-tint: #20322b;
+  --zx-nav: #16241e;
+  --zx-nav-bg: #16241e;
   --zx-nav-ink: #ddeee7;
   --zx-nav-muted: #90ada2;
   --zx-nav-border: #2b3f37;
-  --zx-nav-active-bg: #203f37;
+  --zx-nav-active-bg: #20322b;
   --zx-nav-active-ink: #c7f0dc;
   --zx-nav-hover-bg: #1c2d26;
 }
 
 html[data-theme='night'][data-role='STUDENT'] {
   --zx-brand: #9fd9f4;
-  --zx-brand-ink: #14242a;
-  --zx-tint: #203d4c;
-  --zx-nav: #1d2a30;
-  --zx-nav-bg: #1d2a30;
-  --zx-nav-ink: #f3f0e7;
-  --zx-nav-muted: #bed0cf;
-  --zx-nav-border: #42555b;
-  --zx-nav-active-bg: #203d4c;
+  --zx-brand-ink: #12222b;
+  --zx-tint: #1e3843;
+  --zx-nav: #1a2530;
+  --zx-nav-bg: #1a2530;
+  --zx-nav-ink: #eef1ec;
+  --zx-nav-muted: #a9b6b0;
+  --zx-nav-border: #33434a;
+  --zx-nav-active-bg: #1e3843;
   --zx-nav-active-ink: #9fd9f4;
   --zx-nav-hover-bg: #22333b;
 }
@@ -174,8 +184,8 @@ body,
 
 body {
   font-family: var(--zx-font);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 15px;
+  line-height: 24px;
   color: var(--zx-ink);
   background: var(--zx-bg);
   -webkit-font-smoothing: antialiased;
@@ -202,7 +212,7 @@ a {
   outline-offset: 2px;
 }
 
-/* ---- 应用外壳 ---- */
+/* ---- 应用外壳（旧结构保留，PlatformLayout 自绘新壳） ---- */
 .app-shell {
   display: flex;
   flex-direction: column;
@@ -236,37 +246,95 @@ a {
   padding: 24px;
 }
 
-/* ---- 页面级排版 ---- */
+/* ---- 页面级排版（4.1 标题区：眉题 / 名词 H1 / 一句话说明） ---- */
 .page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
 }
 
 .page__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.page__titles {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
+.page__eyebrow {
+  margin: 0;
+  color: var(--zx-soft);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
 .page__title {
   margin: 0;
   font-family: var(--zx-serif);
-  font-size: 26px;
+  font-size: 32px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  line-height: 38px;
+  line-height: 44px;
 }
 
 .page__lede {
   margin: 0;
+  max-width: 70ch;
   color: var(--zx-soft);
+}
+
+.page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .page__foot {
   margin: 0;
-  padding-top: 8px;
+  padding-top: 12px;
   border-top: 1px solid var(--zx-line);
+  color: var(--zx-soft);
+  font-size: 13px;
+}
+
+/* ---- 面板 ---- */
+.panel {
+  border: 1px solid var(--zx-line);
+  border-radius: var(--zx-radius-panel);
+  background: var(--zx-paper);
+  padding: 20px;
+}
+
+.panel--flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+.panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.panel__title {
+  margin: 0;
+  font-family: var(--zx-serif);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.panel__note {
   color: var(--zx-soft);
   font-size: 13px;
 }
@@ -304,11 +372,11 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 表单：标签常驻、控件 38、必填前置 ---- */
+/* ---- 表单：标签常驻、控件 40、必填前置 ---- */
 .paper-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .field {
@@ -331,8 +399,8 @@ a {
 .paper-form input,
 .paper-form select,
 .paper-form textarea {
-  min-height: 38px;
-  padding: 0 10px;
+  min-height: 40px;
+  padding: 0 12px;
   border: 1px solid var(--zx-line-strong);
   border-radius: var(--zx-radius-control);
   font: inherit;
@@ -341,7 +409,7 @@ a {
 }
 
 .paper-form textarea {
-  padding: 8px 10px;
+  padding: 8px 12px;
   line-height: 24px;
 }
 
@@ -354,48 +422,51 @@ a {
   outline-offset: 1px;
 }
 
-/* ---- 按钮 ---- */
+/* ---- 按钮（控件高 40，圆角 9） ---- */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 38px;
-  padding: 0 16px;
-  border: 1px solid var(--zx-brand);
+  height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--zx-line-strong);
   border-radius: var(--zx-radius-control);
   background: var(--zx-paper);
-  color: var(--zx-brand);
+  color: var(--zx-ink);
   font: inherit;
+  font-size: 14px;
   cursor: pointer;
   transition:
-    background-color 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease;
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--zx-tint);
+  border-color: var(--zx-brand);
+  color: var(--zx-brand);
 }
 
 .btn--primary {
+  border-color: var(--zx-brand);
   background: var(--zx-brand);
   color: var(--zx-brand-ink);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: var(--zx-brand);
+  color: var(--zx-brand-ink);
   box-shadow: inset 0 0 0 1px var(--zx-brand-ink);
 }
 
 .btn--ghost {
-  border-color: var(--zx-line);
+  border-color: transparent;
   color: var(--zx-soft);
 }
 
 .btn--ghost:hover:not(:disabled) {
-  border-color: var(--zx-brand);
-  color: var(--zx-brand);
+  border-color: var(--zx-line);
+  color: var(--zx-ink);
 }
 
 .btn--danger {
@@ -408,9 +479,9 @@ a {
 }
 
 .btn--small {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 12px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
 }
 
 .btn:disabled {
@@ -421,7 +492,7 @@ a {
 /* ---- 空状态：区分「还没有」与「没找到」 ---- */
 .empty {
   margin: 0;
-  padding: 24px 0;
+  padding: 32px 0;
   color: var(--zx-soft);
   text-align: center;
 }
@@ -429,11 +500,11 @@ a {
 /* ---- 状态标签：文字 + 语义色，不单靠颜色表达 ---- */
 .tag {
   display: inline-block;
-  padding: 1px 8px;
+  padding: 1px 9px;
   border: 1px solid var(--zx-line);
   border-radius: 999px;
   font-size: 12px;
-  line-height: 20px;
+  line-height: 22px;
   color: var(--zx-soft);
   background: var(--zx-paper);
   white-space: nowrap;
@@ -477,7 +548,7 @@ a {
   padding: 10px 14px;
   border: 1px solid var(--zx-line);
   border-left-width: 3px;
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--zx-paper);
   color: var(--zx-ink);
   font-size: 13px;
@@ -501,11 +572,196 @@ a {
   color: var(--zx-ink);
 }
 
-/* ---- 纸面卡片：仅浮层使用明显阴影 ---- */
+/* ---- 纸面卡片 ---- */
 .paper-card {
   border: 1px solid var(--zx-line);
-  border-radius: var(--zx-radius-card);
+  border-radius: var(--zx-radius-panel);
   background: var(--zx-paper);
+}
+
+/* ---- 提示卡（4.4：不制造第二个按钮） ---- */
+.note-card {
+  border: 1px solid var(--zx-due);
+  border-radius: var(--zx-radius-panel);
+  background: var(--zx-due-bg);
+  padding: 12px 16px;
+  color: var(--zx-due);
+  font-size: 13px;
+}
+
+/* ---- 课程卡（4.4：课程代码 / 名称 / 班级·地点 / 状态） ---- */
+.course-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.course-card__code {
+  color: var(--zx-soft);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+
+.course-card__name {
+  margin: 0;
+  font-family: var(--zx-serif);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.course-card__meta {
+  color: var(--zx-soft);
+  font-size: 13px;
+}
+
+/* ---- 统计卡（4.2：标签 / 数值 / 口径） ---- */
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 18px;
+  border: 1px solid var(--zx-line);
+  border-radius: var(--zx-radius-panel);
+  background: var(--zx-paper);
+}
+
+.stat-card--primary .stat-card__value {
+  color: var(--zx-due);
+}
+
+.stat-card__label {
+  color: var(--zx-soft);
+  font-size: 13px;
+}
+
+.stat-card__value {
+  font-family: var(--zx-serif);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 40px;
+}
+
+.stat-card__caliber {
+  color: var(--zx-soft);
+  font-size: 12px;
+}
+
+/* ---- 进度条 ---- */
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.progress__track {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--zx-line);
+  overflow: hidden;
+}
+
+.progress__bar {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--zx-brand);
+}
+
+/* ---- 周课表 ---- */
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.week-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--zx-line);
+  border-radius: var(--zx-radius-panel);
+  background: var(--zx-paper);
+}
+
+.week-col--today {
+  border-color: var(--zx-brand);
+  box-shadow: inset 0 0 0 1px var(--zx-brand);
+}
+
+.week-col__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--zx-soft);
+  font-size: 13px;
+}
+
+.week-col--today .week-col__head {
+  color: var(--zx-brand);
+  font-weight: 600;
+}
+
+.lesson-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--zx-line);
+  border-radius: 8px;
+  background: var(--zx-bg);
+  font-size: 13px;
+}
+
+.lesson-card__time {
+  color: var(--zx-soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 筛选胶囊 / 工具栏 ---- */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 4px 12px;
+  border: 1px solid var(--zx-line-strong);
+  border-radius: 999px;
+  background: var(--zx-paper);
+  color: var(--zx-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chip.is-active {
+  border-color: var(--zx-brand);
+  background: var(--zx-tint);
+  color: var(--zx-brand);
+  font-weight: 600;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---- 网格 ---- */
+.grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
 }
 
 /* ===== Element Plus 主题：跟随当前端色与纸面 ===== */
@@ -546,7 +802,7 @@ a {
 
 .el-card {
   --el-card-border-color: var(--zx-line);
-  --el-card-border-radius: var(--zx-radius-card);
+  --el-card-border-radius: var(--zx-radius-panel);
   background: var(--zx-paper);
   box-shadow: none !important;
 }
@@ -596,7 +852,7 @@ a {
 .el-dialog,
 .el-drawer,
 .el-message-box {
-  border-radius: var(--zx-radius-card);
+  border-radius: var(--zx-radius-panel);
   background: var(--zx-paper);
 }
 
@@ -617,11 +873,11 @@ a {
 }
 
 .el-alert {
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .el-tag {
-  border-radius: 2px;
+  border-radius: 999px;
 }
 
 .el-dropdown-menu,
@@ -635,6 +891,94 @@ a {
 .el-select-dropdown__item.is-hovering {
   background: var(--zx-tint);
   color: var(--zx-brand);
+}
+
+/* ---- 原生下拉与输入（未使用 Element Plus 的表单控件） ---- */
+select {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--zx-line);
+  border-radius: var(--zx-radius-control);
+  background: var(--zx-paper);
+  color: var(--zx-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+select:focus {
+  border-color: var(--zx-brand);
+  outline: 2px solid color-mix(in srgb, var(--zx-brand) 16%, transparent);
+  outline-offset: 1px;
+}
+
+.paper-form input:not([type='checkbox']):not([type='radio']),
+.field input:not([type='checkbox']):not([type='radio']) {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--zx-line);
+  border-radius: var(--zx-radius-control);
+  background: var(--zx-paper);
+  color: var(--zx-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.paper-form input:focus,
+.field input:focus {
+  border-color: var(--zx-brand);
+  outline: 2px solid color-mix(in srgb, var(--zx-brand) 16%, transparent);
+  outline-offset: 1px;
+}
+
+/* ---- 页签（教学 / 批改工作台等页面共用） ---- */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: 1px solid var(--zx-line);
+  border-radius: var(--zx-radius-control);
+  background: var(--zx-paper);
+  color: var(--zx-soft);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.tab:hover {
+  border-color: var(--zx-brand);
+  color: var(--zx-brand);
+}
+
+.tab--active {
+  background: var(--zx-brand);
+  border-color: var(--zx-brand);
+  color: var(--zx-brand-ink);
+}
+
+.tab--active:hover {
+  color: var(--zx-brand-ink);
+}
+
+.tab__count {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--zx-tint);
+  color: var(--zx-brand);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 /* 减少动态效果：立即切换 */

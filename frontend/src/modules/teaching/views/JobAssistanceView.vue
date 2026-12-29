@@ -189,6 +189,7 @@ onMounted(async () => {
 <template>
   <div class="page">
     <header class="page__head">
+      <p class="page__kicker">学习记录 · 求职</p>
       <h1 class="page__title">求职材料与岗位</h1>
       <p class="page__lede">
         岗位由平台维护，不依赖企业入驻；材料只从本人已学课程与本人作品中选择，可随时移除。

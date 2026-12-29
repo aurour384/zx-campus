@@ -110,6 +110,7 @@ onMounted(loadAll);
 
 <template>
   <header class="page__head">
+    <p class="page__kicker">平台管理 · 账号与角色</p>
     <h1 class="page__title">账号与角色授权</h1>
     <p class="page__lede">平台账号、角色与可见菜单；授权变更即时生效并记录审计。</p>
   </header>

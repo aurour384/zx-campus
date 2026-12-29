@@ -370,6 +370,7 @@ onMounted(() => {
 
 <template>
   <header class="page__head">
+    <p class="page__kicker">教学分析 · 教学监督</p>
     <h1 class="page__title">教学监督与改进</h1>
     <p class="page__lede">管理者指派改进、教师提交证据、复核办结；引用甲/乙/丁模块记录（含乙侧证据引用）。</p>
   </header>
@@ -737,7 +738,7 @@ onMounted(() => {
 
 .form-error {
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: var(--zx-radius-panel);
   font-size: 12px;
 }
 </style>

@@ -181,7 +181,7 @@ onMounted(loadAll);
           </button>
         </form>
         <p v-if="loading" class="muted">加载中…</p>
-        <p v-else-if="versions.length === 0" class="muted">该项目暂无资料版本。</p>
+        <p v-else-if="versions.length === 0" class="state">该项目暂无资料版本。发布资料版本并下发后，这里会显示版本与下载记录。</p>
         <table v-else class="data-table">
           <thead><tr><th>版本</th><th>资料清单</th><th>文件引用</th></tr></thead>
           <tbody>
@@ -215,7 +215,7 @@ onMounted(loadAll);
 
     <section class="panel">
       <h2>下发记录与旧引用</h2>
-      <p v-if="deliveries.length === 0" class="muted">暂无下发记录。</p>
+      <p v-if="deliveries.length === 0" class="state">暂无下发记录。选择资料版本并点「下发」后，这里会按班级列出学生。</p>
       <table v-else class="data-table">
         <thead>
           <tr><th>记录</th><th>资料与版本快照</th><th>班级 / 老师</th><th>资料清单快照</th><th>文件引用快照</th></tr>
@@ -237,15 +237,11 @@ onMounted(loadAll);
 <style scoped>
 .resources { display: flex; flex-direction: column; gap: 16px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
-.panel { padding: 16px 20px; background: var(--zx-paper); border: 1px solid var(--zx-line); border-radius: 6px; }
-.panel h2 { margin: 0 0 12px; font-size: 16px; }
 .form { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
-input, select, button { padding: 6px 10px; border: 1px solid var(--zx-line); border-radius: 4px; font: inherit; background: #fff; color: var(--zx-ink); }
+input, select, button { padding: 6px 10px; border: 1px solid var(--zx-line); border-radius: var(--zx-radius-control); font: inherit; background: var(--zx-paper); color: var(--zx-ink); }
 button { cursor: pointer; border-color: var(--zx-brand); color: var(--zx-brand); }
 button:disabled { opacity: 0.6; cursor: not-allowed; }
-.banner { display: flex; gap: 12px; padding: 10px 14px; border-radius: 4px; }
-.banner--ok { background: #eaf7ef; color: #1c6b3a; }
-.banner--error { background: #fdecec; color: #a12626; }
+.banner { display: flex; gap: 12px; padding: 10px 14px; border-radius: var(--zx-radius-control); }
 .muted { color: var(--zx-soft); font-size: 13px; }
 .data-table { width: 100%; border-collapse: collapse; }
 .data-table th, .data-table td { padding: 8px 10px; border-bottom: 1px solid var(--zx-line); text-align: left; }

@@ -61,6 +61,7 @@ onMounted(loadMessages);
 
 <template>
   <header class="page__head">
+    <p class="page__kicker">平台管理 · 消息与待办</p>
     <h1 class="page__title">消息与待办</h1>
     <p class="page__lede">截止提醒、退回待办与改进通知；站内信为唯一入口。</p>
   </header>

@@ -1,5 +1,6 @@
 import ElementPlus from 'element-plus';
 import { flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as directoryApi from '@/modules/academic/api/directory';
 import * as teachingApi from '../api/teaching';
@@ -29,6 +30,18 @@ vi.mock('@/modules/academic/api/directory', () => ({
 }));
 
 const api = vi.mocked(teachingApi);
+
+/** 作业发布、待审队列与审核详情由 URL view 参数驱动，测试需要真实 router 才能切换子视图。 */
+async function mountView() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/', component: { template: '<div />' } }],
+  });
+  const wrapper = mount(TeachingWorkspaceView, { global: { plugins: [ElementPlus, router] } });
+  await flushPromises();
+  await router.isReady();
+  return { wrapper, router };
+}
 
 const batchSummary = {
   batchId: '100',
@@ -140,8 +153,7 @@ describe('TeachingWorkspaceView 审核', () => {
   });
 
   async function openDetail() {
-    const wrapper = mount(TeachingWorkspaceView, { global: { plugins: [ElementPlus] } });
-    await flushPromises();
+    const { wrapper } = await mountView();
     await wrapper.findAll('button.tab')[1].trigger('click');
     await flushPromises();
     await wrapper.find('table.data-table tbody tr.clickable').trigger('click');
@@ -159,8 +171,7 @@ describe('TeachingWorkspaceView 审核', () => {
       .mockResolvedValueOnce([])
       .mockResolvedValue([{ ...pendingRow, submissionId: '9002', studentName: '李同学' }]);
 
-    const wrapper = mount(TeachingWorkspaceView, { global: { plugins: [ElementPlus] } });
-    await flushPromises();
+    const { wrapper } = await mountView();
     await wrapper.findAll('button.tab')[1].trigger('click');
     await flushPromises();
     await wrapper.find('table.data-table tbody tr.clickable').trigger('click');

@@ -721,7 +721,7 @@ onBeforeUnmount(() => {
 
 .form-error {
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: var(--zx-radius-panel);
   font-size: 12px;
 }
 </style>

@@ -220,6 +220,7 @@ onMounted(loadClasses);
 <template>
   <div class="page">
     <header class="page__head">
+      <p class="page__kicker">教学记录 · 备课</p>
       <h1 class="page__title">备课确认</h1>
       <p class="page__lede">
         老师上传教案/课件并送审，确认后归档；送审版、最新版、确认版分别可查，迟到建议不覆盖确认版。
@@ -236,7 +237,7 @@ onMounted(loadClasses);
     <div v-if="notice" class="banner banner--ok" role="status">{{ notice }}</div>
 
     <section v-if="!prep" class="panel">
-      <h2>新建备课包</h2>
+      <h2 class="panel__title">新建备课包</h2>
       <p v-if="!isTeacher" class="empty">备课确认由任课教师执行；管理员可查看记录，不能新建或送审。</p>
       <form v-else class="paper-form" @submit.prevent="createPrep">
         <label class="field">
@@ -259,7 +260,7 @@ onMounted(loadClasses);
     <template v-else>
       <section class="panel">
         <div class="panel__head">
-          <h2>{{ prep.title }}</h2>
+          <h2 class="panel__title">{{ prep.title }}</h2>
           <span class="tag">{{ STATUS_LABELS[prep.status] ?? prep.status }}</span>
         </div>
         <p class="meta">
@@ -293,7 +294,7 @@ onMounted(loadClasses);
       </section>
 
       <section v-if="isTeacher" class="panel">
-        <h2>上传资料</h2>
+        <h2 class="panel__title">上传资料</h2>
         <div class="upload-row">
           <label class="field">
             <span class="field__label">类型</span>
@@ -314,13 +315,13 @@ onMounted(loadClasses);
         <p class="meta">文件先上传到平台文件库并登记附件编号，再挂到备课包上；同一类型多版本会保留。</p>
       </section>
       <section v-else class="panel">
-        <h2>上传资料</h2>
+        <h2 class="panel__title">上传资料</h2>
         <p class="empty">管理员只读：资料上传由任课教师完成。</p>
       </section>
 
       <div class="grid">
         <section class="panel">
-          <h2>最新版资料</h2>
+          <h2 class="panel__title">最新版资料</h2>
           <p v-if="latestList().length === 0" class="empty">尚未上传资料。</p>
           <table v-else class="data-table">
             <thead>
@@ -341,7 +342,7 @@ onMounted(loadClasses);
         </section>
 
         <section class="panel">
-          <h2>送审版 / 确认版</h2>
+          <h2 class="panel__title">送审版 / 确认版</h2>
           <p
             v-if="Object.keys(prep.submittedSnapshot).length === 0 && Object.keys(prep.confirmedSnapshot).length === 0"
             class="empty"
@@ -373,7 +374,7 @@ onMounted(loadClasses);
 
         <section class="panel">
           <div class="panel__head">
-            <h2>本轮建议</h2>
+            <h2 class="panel__title">本轮建议</h2>
             <button type="button" class="btn btn--small" @click="loadAllReviews">查看历次建议</button>
           </div>
           <p v-if="prep.reviews.length === 0" class="empty">暂无建议。</p>
@@ -401,27 +402,10 @@ onMounted(loadClasses);
 </template>
 
 <style scoped>
-.panel {
-  padding: 16px 20px;
-  background: var(--zx-paper);
-  border: 1px solid var(--zx-line);
-  border-radius: 6px;
-}
-
-.panel h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
-}
-
-.panel__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.panel__head h2 {
-  margin: 0;
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
 }
 
 .inline-field {
@@ -430,21 +414,14 @@ onMounted(loadClasses);
   gap: 8px;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px;
-}
-
-input,
-select,
-button {
-  padding: 6px 10px;
-  border: 1px solid var(--zx-line);
-  border-radius: 4px;
-  font: inherit;
-  background: #fff;
+.inline-field select {
+  padding: 7px 10px;
+  border: 1px solid var(--zx-line-strong);
+  border-radius: var(--zx-radius-control);
+  background: var(--zx-paper);
   color: var(--zx-ink);
+  font: inherit;
+  font-size: 13px;
 }
 
 .check-row {
@@ -457,6 +434,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  font-size: 13px;
 }
 
 .upload-row {
@@ -471,24 +449,6 @@ button {
   flex: 1;
 }
 
-.banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 4px;
-}
-
-.banner--ok {
-  background: #eaf7ef;
-  color: #1c6b3a;
-}
-
-.banner--error {
-  background: #fdecec;
-  color: #a12626;
-}
-
 .meta {
   margin: 0 0 12px;
   color: var(--zx-soft);
@@ -497,17 +457,18 @@ button {
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
 .review-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin: 0;
+  padding: 0;
   font-size: 13px;
+  list-style: none;
 }
 
 .review-list li {
@@ -517,13 +478,23 @@ button {
 }
 
 .tag--alert {
-  border-color: #e3b8b3;
-  color: var(--zx-annotation);
+  border-color: var(--zx-danger);
+  color: var(--zx-danger);
 }
 
 .rule {
+  margin: 12px 0;
   border: none;
   border-top: 1px solid var(--zx-line);
-  margin: 12px 0;
+}
+
+.panel__head {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 767px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

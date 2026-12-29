@@ -153,6 +153,7 @@ onMounted(loadAll);
 <template>
   <div class="page">
     <header class="page__head">
+      <p class="page__kicker">教学记录 · 我的作业</p>
       <h1 class="page__title">我的课程与作业</h1>
       <p class="page__lede">
         提交后返回版本与待审状态；只记录分支地址时不会声称已留存代码快照。
@@ -407,7 +408,7 @@ onMounted(loadAll);
   margin-top: 16px;
   padding: 12px 16px;
   border: 1px solid var(--zx-line);
-  border-radius: 4px;
+  border-radius: var(--zx-radius-control);
   background: var(--zx-paper);
   font-size: 13px;
 }
