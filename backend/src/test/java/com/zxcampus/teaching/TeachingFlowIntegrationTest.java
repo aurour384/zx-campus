@@ -104,7 +104,7 @@ class TeachingFlowIntegrationTest {
     @Test
     void jointCheckTeacherPublishesStudentSubmitsTeacherSeesPending() throws Exception {
         MockHttpSession teacher = login("teacher");
-        String batchId = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", "2026-12-28T23:59:00+08:00");
+        String batchId = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", futureDueAt());
         publish(teacher, batchId);
 
         MockHttpSession student = login("student");
@@ -210,7 +210,7 @@ class TeachingFlowIntegrationTest {
     @Test
     void missingRequiredItemsReturnCodesAndContentCanBeResubmitted() throws Exception {
         MockHttpSession teacher = login("teacher");
-        String batchId = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", "2026-12-28T23:59:00+08:00");
+        String batchId = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", futureDueAt());
         publish(teacher, batchId);
 
         MockHttpSession student = login("student");
@@ -244,7 +244,7 @@ class TeachingFlowIntegrationTest {
     @Test
     void otherClassTeacherCannotPublishOrReview() throws Exception {
         MockHttpSession teacher = login("teacher");
-        String batchId = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", "2026-12-28T23:59:00+08:00");
+        String batchId = createBatch(teacher, List.of("3001", "3002"), "WHOLE_CLASS", futureDueAt());
 
         MockHttpSession otherTeacher = login("teacher2");
         mockMvc.perform(post("/api/v1/teaching/assignment-batches/" + batchId + "/publish")
