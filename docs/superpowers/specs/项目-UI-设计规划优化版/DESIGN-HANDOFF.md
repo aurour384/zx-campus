@@ -73,7 +73,7 @@ For responsive web exports, treat these as a modern breakpoint system for one ad
 
 ## Assets and supporting files
 - `2026-12-28-zx-campus-ui-design-modern-campus.md`
-- `需求文档_PRD_v0.1.md`
+- 产品需求文档：[主 PRD](../../需求文档_PRD_v0.1.md)
 
 ## Coding checklist for AI tools
 1. Inspect `index.html` and `DESIGN-MANIFEST.json` first and identify reusable components before coding.
