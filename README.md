@@ -85,21 +85,46 @@ flowchart LR
 
 首期按原型第 56 页的 **71 条场景**核验，C08 只验备注；另外 9 条随增强或预留功能验证。迟交与改判、代码快照、录屏留存等未决事项见需求说明书第 4 章 D01–D16。测试请使用模拟师生信息和获准使用的材料，不提交真实学生作品、账号凭据或服务密钥。
 
-## 本地启动与验证（工程骨架）
+## 本地启动与验证
 
 环境：JDK 21 LTS、Node 24 LTS、npm 11、MySQL 8.4 LTS、Docker Compose v2。
+
+### 1. 准备数据库和环境变量
 
 ```bash
 cp .env.example .env          # 填写 ZX_DB_PASSWORD 与 ZX_DB_ROOT_PASSWORD，不提交 .env
 docker compose up -d mysql    # 本地 MySQL 监听 3307，数据存于命名卷
+```
 
+如果没有 Docker，也可使用已有 MySQL 8.4，在 `.env` 中填写连接信息即可。
+
+`.env` 由 Docker Compose 自动读取，但 **`mvnw spring-boot:run` 不会自动加载它**。启动后端前，先把变量注入当前 shell：
+
+Windows PowerShell：
+
+```powershell
+Get-Content .env | ForEach-Object { if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$') { Set-Item -Path ("Env:{0}" -f $Matches[1]) -Value $Matches[2].Trim() } }
+```
+
+Linux/macOS：`set -a; . ./.env; set +a`
+
+### 2. 启动后端
+
+```powershell
 cd backend
-# 本地演示需启用 dev profile 才会创建样例账号；Windows 先执行 $env:SPRING_PROFILES_ACTIVE='dev'
-./mvnw.cmd spring-boot:run    # Windows；macOS/Linux 用 ./mvnw spring-boot:run
-# 启动后 GET http://127.0.0.1:8080/api/v1/health 返回 {"status":"UP"}
-# GET http://127.0.0.1:8080/api/v1/csrf 下发 XSRF-TOKEN Cookie，供变更请求携带
-# 前端 /login 可用 dev 样例账号 admin / teacher / teacher2 / student / student2（密码 Zx@12345）；正式环境不要启用 dev
+$env:SPRING_PROFILES_ACTIVE='dev'   # 仅本地演示；正式环境不要启用 dev
+.\mvnw.cmd spring-boot:run          # macOS/Linux: ./mvnw spring-boot:run
+```
 
+启动后：`GET http://127.0.0.1:8080/api/v1/health` 返回 `{"status":"UP"}`；`GET /api/v1/csrf` 下发 `XSRF-TOKEN` Cookie。dev 首次启动会自动执行 Flyway 迁移并创建 5 个演示账号（`admin` / `teacher` / `teacher2` / `student` / `student2`，密码 `Zx@12345`）；正式环境不要启用 dev。
+
+### 3. 导入演示样例
+
+首次启动完成后（迁移和 5 个演示账号已生成），用任意 MySQL 客户端在目标库执行 `docs/samples/demo_seed_20261228.sql`。该脚本为 `INSERT IGNORE`，可重复执行；它包含业务表演示数据，不含平台文件/录屏二进制。完整导入示例见 [D7 交付与部署说明](./docs/D7交付与部署说明.md)。
+
+### 4. 启动前端
+
+```bash
 cd ../frontend
 npm ci
 npm run dev                   # http://127.0.0.1:5173，/api 代理到 8080
