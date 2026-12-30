@@ -535,7 +535,7 @@ onMounted(loadAll);
           </select>
         </div>
         <p v-if="loading" class="muted">加载中…</p>
-        <p v-else-if="filteredItems.length === 0" class="muted">当前筛选范围暂无目录项。</p>
+        <p v-else-if="filteredItems.length === 0" class="state">当前筛选范围暂无目录项。新建版本或清空筛选后重新查看。</p>
         <table v-else class="data-table">
           <thead>
             <tr>
@@ -568,24 +568,8 @@ onMounted(loadAll);
   gap: 16px;
 }
 
-.panel {
-  padding: 16px 20px;
-  background: var(--zx-paper);
-  border: 1px solid var(--zx-line);
-  border-radius: 6px;
-}
 
-.panel h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
-}
 
-.panel__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
 
 .inline-field {
   display: flex;
@@ -611,9 +595,9 @@ select,
 button {
   padding: 6px 10px;
   border: 1px solid var(--zx-line);
-  border-radius: 4px;
+  border-radius: var(--zx-radius-control);
   font: inherit;
-  background: #fff;
+  background: var(--zx-paper);
   color: var(--zx-ink);
 }
 
@@ -633,18 +617,10 @@ button:disabled {
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
-  border-radius: 4px;
+  border-radius: var(--zx-radius-control);
 }
 
-.banner--ok {
-  background: #eaf7ef;
-  color: #1c6b3a;
-}
 
-.banner--error {
-  background: #fdecec;
-  color: #a12626;
-}
 
 .muted {
   color: var(--zx-soft);
@@ -655,7 +631,7 @@ button:disabled {
   margin-top: 10px;
   padding: 8px 12px;
   background: #f2f7fb;
-  border-radius: 4px;
+  border-radius: var(--zx-radius-control);
 }
 
 .data-table {

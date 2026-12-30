@@ -293,6 +293,7 @@ onMounted(() => {
 
 <template>
   <header class="page__head">
+    <p class="page__kicker">教学分析 · 批次统计</p>
     <h1 class="page__title">批次统计</h1>
     <p class="page__lede">班级、批次、学生维度的提交与审核情况。</p>
   </header>
@@ -804,15 +805,6 @@ onMounted(() => {
   color: var(--zx-soft);
 }
 
-.panel {
-  background: var(--zx-paper);
-  border: 1px solid var(--zx-line);
-  border-radius: 8px;
-  padding: 16px 20px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 
 .status-tabs {
   display: flex;
@@ -850,7 +842,7 @@ onMounted(() => {
 .status-tab:focus-visible {
   outline: 3px solid #1551cd;
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--zx-radius-control);
 }
 
 .status-count {

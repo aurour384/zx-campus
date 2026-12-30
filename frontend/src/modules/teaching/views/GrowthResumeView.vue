@@ -62,6 +62,7 @@ onMounted(load);
 <template>
   <div class="page">
     <header class="page__head">
+      <p class="page__kicker">学习记录 · 成长履历</p>
       <h1 class="page__title">成长履历</h1>
       <p class="page__lede">
         老师确认的课程进度与每份已提交作品并列展示；每版提交保留原件、审核意见与补交结果，草稿不会出现在履历中。
@@ -176,7 +177,7 @@ onMounted(load);
   margin-top: 16px;
   padding: 12px 16px;
   border: 1px solid var(--zx-line);
-  border-radius: 4px;
+  border-radius: var(--zx-radius-control);
   background: var(--zx-paper);
 }
 

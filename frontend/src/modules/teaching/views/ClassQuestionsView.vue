@@ -134,6 +134,7 @@ onMounted(async () => {
 <template>
   <div class="page">
     <header class="page__head">
+      <p class="page__kicker">教学记录 · 疑问</p>
       <h1 class="page__title">课堂疑问</h1>
       <p class="page__lede">
         疑问只供本人、负责老师及授权管理者查阅；评教关闭时仍可记录。课程版本与场次随疑问保留，备课可返回原课。

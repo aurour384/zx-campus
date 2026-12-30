@@ -409,7 +409,7 @@ function tintOf(door: (typeof roleDoors)[number]): string {
   height: 146px;
   margin: 2px -8px 0;
   padding: 6px 10px 0;
-  border-radius: 4px;
+  border-radius: var(--zx-radius-control);
   background: radial-gradient(64% 86% at 50% 100%, var(--door-tint) 0%, transparent 74%);
   color: color-mix(in srgb, var(--door-accent) 42%, var(--zx-ink));
   opacity: 0.85;

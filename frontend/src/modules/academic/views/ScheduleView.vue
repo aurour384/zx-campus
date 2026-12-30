@@ -274,6 +274,7 @@ onMounted(loadAll);
 <template>
   <div class="page">
     <header class="page__head">
+      <p class="page__kicker">教务管理 · 排课</p>
       <h1 class="page__title">教学安排与授课场次</h1>
       <p class="page__lede">先给班级定培养计划，再分工、排课；改动只影响之后，已发生的记录不改写。</p>
     </header>
@@ -287,7 +288,7 @@ onMounted(loadAll);
 
     <section class="panel">
       <div class="panel__head">
-        <h2>培养计划</h2>
+        <h2 class="panel__title">培养计划</h2>
         <label class="inline-field">
           <span class="field__label">当前计划</span>
           <select v-model="selectedPlanId" data-test="plan-select" @change="loadPlanDetail">
@@ -326,7 +327,7 @@ onMounted(loadAll);
 
     <div class="grid">
       <section class="panel">
-        <h2>教师分工</h2>
+        <h2 class="panel__title">教师分工</h2>
         <form class="paper-form" @submit.prevent="submitAssignment">
           <label class="field">
             <span class="field__label">课题</span>
@@ -357,7 +358,7 @@ onMounted(loadAll);
       </section>
 
       <section class="panel">
-        <h2>排一节课</h2>
+        <h2 class="panel__title">排一节课</h2>
         <form class="paper-form" @submit.prevent="submitSession">
           <label class="field">
             <span class="field__label">课题</span>
@@ -400,7 +401,7 @@ onMounted(loadAll);
     </div>
 
     <section class="panel">
-      <h2>场次列表</h2>
+      <h2 class="panel__title">场次列表</h2>
       <p v-if="loading" class="muted">加载中…</p>
       <p v-else-if="sessions.length === 0" class="empty">暂无排课场次，先在上方排一节课。</p>
       <table v-else class="data-table">
@@ -477,7 +478,7 @@ onMounted(loadAll);
 
     <section v-if="historyFor" class="panel" data-test="reschedule-history-panel">
       <div class="panel__head">
-        <h2>调课记录：{{ lessonNameOf(historyFor.outlineItemId) }} {{ historyFor.sessionDate }}</h2>
+        <h2 class="panel__title">调课记录：{{ lessonNameOf(historyFor.outlineItemId) }} {{ historyFor.sessionDate }}</h2>
         <button type="button" class="btn btn--small" @click="historyFor = null">收起</button>
       </div>
       <p v-if="historyList.length === 0" class="empty">暂无调课记录。</p>
@@ -510,23 +511,10 @@ onMounted(loadAll);
 </template>
 
 <style scoped>
-.panel {
-  padding: 16px 20px;
-  background: var(--zx-paper);
-  border: 1px solid var(--zx-line);
-  border-radius: 6px;
-}
-
-.panel h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
-}
-
-.panel__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
 }
 
 .inline-field {
@@ -535,47 +523,13 @@ onMounted(loadAll);
   gap: 8px;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px;
-}
-
-input,
-select,
-button {
-  padding: 6px 10px;
-  border: 1px solid var(--zx-line);
-  border-radius: 4px;
-  font: inherit;
-  background: #fff;
+.inline-field select {
+  padding: 7px 10px;
+  border: 1px solid var(--zx-line-strong);
+  border-radius: var(--zx-radius-control);
+  background: var(--zx-paper);
   color: var(--zx-ink);
-}
-
-.paper-form .btn {
-  align-self: flex-start;
-}
-
-.banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 4px;
-}
-
-.banner--ok {
-  background: #eaf7ef;
-  color: #1c6b3a;
-}
-
-.banner--error {
-  background: #fdecec;
-  color: #a12626;
-}
-
-.muted {
-  color: var(--zx-soft);
+  font: inherit;
   font-size: 13px;
 }
 
@@ -587,7 +541,14 @@ button {
 }
 
 .cell-form input {
-  width: 108px;
+  width: 104px;
+  padding: 5px 7px;
+  border: 1px solid var(--zx-line);
+  border-radius: var(--zx-radius-control);
+  background: var(--zx-paper);
+  color: var(--zx-ink);
+  font: inherit;
+  font-size: 12px;
 }
 
 .plain-list {
@@ -597,5 +558,25 @@ button {
 
 .plain-list li {
   margin-bottom: 6px;
+}
+
+.field-row {
+  display: flex;
+  gap: 10px;
+}
+
+.muted {
+  color: var(--zx-soft);
+  font-size: 13px;
+}
+
+.panel__head {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 767px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

@@ -39,6 +39,7 @@ onMounted(loadLogs);
 
 <template>
   <header class="page__head">
+    <p class="page__kicker">平台管理 · 审计日志</p>
     <h1 class="page__title">审计日志</h1>
     <p class="page__lede">登录、授权与关键操作留痕；只读，不可修改。</p>
   </header>

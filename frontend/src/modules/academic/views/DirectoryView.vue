@@ -215,8 +215,9 @@ onMounted(loadAll);
 <template>
   <div class="page">
     <header class="page__head">
+      <p class="page__kicker">教务管理 · 档案与名册</p>
       <h1 class="page__title">师生档案与班级名册</h1>
-      <p class="page__lede">在这里建档、调班，并核对每个班的人数与任课关系。</p>
+      <p class="page__lede">建档、调班与核对人数都在这一页完成；调整立即生效，旧记录不改写。</p>
     </header>
 
     <div v-if="notice" class="banner banner--ok" role="status">{{ notice }}</div>
@@ -228,7 +229,7 @@ onMounted(loadAll);
 
     <section class="panel">
       <div class="panel__head">
-        <h2>班级名册</h2>
+        <h2 class="panel__title">班级名册</h2>
         <label class="inline-field">
           <span class="field__label">选择班级</span>
           <select v-model="selectedClassId" data-test="class-select" @change="loadRoster">
@@ -241,10 +242,11 @@ onMounted(loadAll);
       </div>
       <p v-if="loading" class="muted">加载中…</p>
       <template v-else-if="roster">
-        <p class="roster-meta">
-          班主任：{{ roster.headTeacher ? roster.headTeacher.name : '未指定' }}
-          <span class="muted">｜ 课程版本：{{ roster.classInfo.courseVersionId ?? '未绑定' }}</span>
-        </p>
+        <div class="roster-meta">
+          <span>班主任：{{ roster.headTeacher ? roster.headTeacher.name : '未指定' }}</span>
+          <span>课程版本：{{ roster.classInfo.courseVersionId ?? '未绑定' }}</span>
+          <span>在册学生：{{ roster.students.length }} 人</span>
+        </div>
         <p v-if="roster.students.length === 0" class="empty">该班还没有学生。</p>
         <table v-else class="data-table">
           <thead>
@@ -268,7 +270,7 @@ onMounted(loadAll);
       <p v-else class="empty">还没有班级，先在下方「建班」建立第一个班。</p>
 
       <div v-if="isAdmin && unassignedStudents.length > 0" class="sub-block">
-        <h3>待分班学生</h3>
+        <h3 class="sub-block__title">待分班学生</h3>
         <p class="muted">未分班时只提示待安排，不展示其他班课表。</p>
         <div v-for="student in unassignedStudents" :key="student.studentId" class="assignment-row">
           <span class="num">{{ student.studentNo }} {{ student.name }}</span>
@@ -287,7 +289,7 @@ onMounted(loadAll);
 
     <div v-if="isAdmin" class="grid">
       <section class="panel">
-        <h2>教师建档</h2>
+        <h2 class="panel__title">教师建档</h2>
         <form class="paper-form" @submit.prevent="submitTeacher">
           <label class="field">
             <span class="field__label">工号 <b class="req">*</b></span>
@@ -313,7 +315,7 @@ onMounted(loadAll);
         <div v-else>
           <div v-for="teacher in teachers" :key="teacher.teacherId" class="assignment-row">
             <span>
-              {{ teacher.employeeNo }} · {{ teacher.name }}
+              <strong>{{ teacher.employeeNo }}</strong> · {{ teacher.name }}
               <span class="muted">（{{ teacher.teachingDirection ?? '未填方向' }}，账号 {{ teacher.accountId ?? '未绑定' }}）</span>
             </span>
             <input
@@ -335,7 +337,7 @@ onMounted(loadAll);
       </section>
 
       <section class="panel">
-        <h2>建班</h2>
+        <h2 class="panel__title">建班</h2>
         <form class="paper-form" @submit.prevent="submitClass">
           <label class="field">
             <span class="field__label">班级编码 <b class="req">*</b></span>
@@ -377,7 +379,7 @@ onMounted(loadAll);
       </section>
 
       <section class="panel">
-        <h2>学生建档与转班</h2>
+        <h2 class="panel__title">学生建档与转班</h2>
         <form class="paper-form" @submit.prevent="submitStudent">
           <label class="field">
             <span class="field__label">学号 <b class="req">*</b></span>
@@ -418,28 +420,10 @@ onMounted(loadAll);
 </template>
 
 <style scoped>
-.panel {
-  padding: 16px 20px;
-  background: var(--zx-paper);
-  border: 1px solid var(--zx-line);
-  border-radius: 6px;
-}
-
-.panel h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
-}
-
-.panel h3 {
-  margin: 16px 0 8px;
-  font-size: 14px;
-}
-
-.panel__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
 }
 
 .inline-field {
@@ -448,63 +432,25 @@ onMounted(loadAll);
   gap: 8px;
 }
 
-.roster-meta {
-  margin: 0 0 8px;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 16px;
-}
-
-input,
-select,
-button {
-  padding: 6px 10px;
-  border: 1px solid var(--zx-line);
-  border-radius: 4px;
-  font: inherit;
-  background: #fff;
+.inline-field select,
+.assignment-row select,
+.assignment-row input {
+  padding: 7px 10px;
+  border: 1px solid var(--zx-line-strong);
+  border-radius: var(--zx-radius-control);
+  background: var(--zx-paper);
   color: var(--zx-ink);
-}
-
-.form input,
-.form select {
-  width: 100%;
-}
-
-.paper-form .btn {
-  align-self: flex-start;
-}
-
-.banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 4px;
-}
-
-.banner--ok {
-  background: #eaf7ef;
-  color: #1c6b3a;
-}
-
-.banner--error {
-  background: #fdecec;
-  color: #a12626;
-}
-
-.muted {
-  color: var(--zx-soft);
+  font: inherit;
   font-size: 13px;
 }
 
-.sub-block {
-  margin-top: 12px;
-  padding-top: 8px;
-  border-top: 1px solid var(--zx-line);
+.roster-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin: 0 0 10px;
+  color: var(--zx-soft);
+  font-size: 13px;
 }
 
 .assignment-row {
@@ -512,6 +458,37 @@ button {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 6px 0;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--zx-line);
+}
+
+.assignment-row:last-child {
+  border-bottom: 0;
+}
+
+.sub-block {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--zx-line);
+}
+
+.sub-block__title {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.panel__head {
+  flex-wrap: wrap;
+}
+
+.muted {
+  color: var(--zx-soft);
+  font-size: 13px;
+}
+
+@media (max-width: 767px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

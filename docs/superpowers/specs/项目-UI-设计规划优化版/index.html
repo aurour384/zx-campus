@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="知行课堂三端教学与项目实训管理平台高保真预览">
+  <title>知行课堂 · 校园的一天，从这里开始</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app"></div>
+  <dialog class="dialog" id="confirmDialog" aria-labelledby="confirmTitle">
+    <div class="dialog-head"><div><span class="eyebrow">操作确认</span><h2 id="confirmTitle">确认操作</h2></div><button class="icon-btn" type="button" data-close-dialog aria-label="关闭确认窗口" data-icon="close"></button></div>
+    <div class="dialog-body" id="confirmBody"></div>
+    <div class="dialog-actions"><button class="btn" type="button" data-close-dialog>取消</button><button class="btn btn-primary" type="button" id="confirmAction">确认</button></div>
+  </dialog>
+  <dialog class="dialog message-dialog" id="messageDialog" aria-labelledby="messageTitle">
+    <div class="dialog-head"><div><span class="eyebrow">MESSAGE CENTER</span><h2 id="messageTitle">消息中心</h2></div><button class="icon-btn" type="button" data-close-dialog aria-label="关闭消息中心" data-icon="close"></button></div>
+    <div class="dialog-body" id="messageBody"></div>
+    <div class="dialog-actions"><button class="btn" type="button" data-close-dialog>关闭</button><button class="btn btn-primary" type="button" id="messageTask">查看相关作业</button></div>
+  </dialog>
+  <div class="toast-region" id="toastRegion" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

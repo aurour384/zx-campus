@@ -162,6 +162,7 @@ onMounted(bootstrap);
 <template>
   <div class="page">
     <header class="page__head">
+      <p class="page__kicker">学习记录 · 学习辅助</p>
       <h1 class="page__title">学习与求职辅助</h1>
       <p class="page__lede">
         答疑、模拟面试、简历辅助可单独开展；发起前请核对本次使用的课程、履历与作品，可随时移除。

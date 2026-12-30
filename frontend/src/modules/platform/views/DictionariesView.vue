@@ -175,6 +175,7 @@ onMounted(loadAll);
 
 <template>
   <header class="page__head">
+    <p class="page__kicker">平台管理 · 字典与参数</p>
     <h1 class="page__title">字典与参数</h1>
     <p class="page__lede">平台基础数据与参数维护；停用项不可再被选择。</p>
   </header>
@@ -285,18 +286,7 @@ onMounted(loadAll);
   gap: 16px;
 }
 
-.panel {
-  padding: 16px;
-  margin-bottom: 16px;
-  border: 1px solid var(--zx-line);
-  border-radius: 8px;
-  background: var(--zx-paper);
-}
 
-.panel h3 {
-  margin: 0 0 12px;
-  font-size: 16px;
-}
 
 .inline-form {
   display: flex;

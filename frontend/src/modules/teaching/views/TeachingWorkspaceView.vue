@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { fetchClasses, fetchRoster } from '@/modules/academic/api/directory';
 import type { ClassView, StudentView } from '@/modules/academic/types';
 import {
@@ -29,10 +30,15 @@ import type {
   SubmissionReviewRequest,
 } from '../types';
 
+const route = useRoute();
+const router = useRouter();
+
+type ViewKey = 'session' | 'batches' | 'queue' | 'detail';
+
 const classes = ref<ClassView[]>([]);
 const rosterStudents = ref<StudentView[]>([]);
 const selectedClassId = ref('');
-const activeTab = ref<'session' | 'batch'>('session');
+const view = ref<ViewKey>('session');
 
 const error = ref('');
 const notice = ref('');
@@ -75,6 +81,9 @@ const submissionDetail = ref<SubmissionDetailView | null>(null);
 const reviewing = ref(false);
 const reviewForm = reactive({ comment: '', requiredFix: '' });
 
+/** 发布成功回执：表单复位后仍然保留，直到用户离开本视图或再发一次。 */
+const publishFeedback = ref<{ batchNo: string; receiver: number; title: string } | null>(null);
+
 /** 常用评语：本机模板，插入后可继续修改；不代表服务端已保存的教师模板。 */
 const commentTemplates = [
   '完成度好，结构可以再精简，注意边界情况。',
@@ -99,10 +108,42 @@ function insertTemplate(text: string): void {
   reviewForm.comment = current ? `${current}\n${text}` : text;
 }
 
+function queryOf(value: ViewKey, extra: Record<string, string> = {}): Record<string, string> {
+  return { view: value, ...extra };
+}
+
+function goView(next: ViewKey, extra: Record<string, string> = {}): void {
+  view.value = next;
+  void router.replace({ query: queryOf(next, extra) });
+}
+
+function applyQuery(): void {
+  const raw = typeof route.query.view === 'string' ? route.query.view : '';
+  const next: ViewKey = raw === 'batches' || raw === 'queue' || raw === 'detail' ? raw : 'session';
+  view.value = next;
+  if (next === 'queue' && selectedBatch.value === null) {
+    const batchId = typeof route.query.batchId === 'string' ? route.query.batchId : '';
+    if (batchId) {
+      void selectBatch(batchId);
+    }
+  }
+  if (next === 'detail') {
+    const batchId = typeof route.query.batchId === 'string' ? route.query.batchId : '';
+    const submissionId = typeof route.query.submissionId === 'string' ? route.query.submissionId : '';
+    if (batchId && submissionId) {
+      void openSubmissionDetail(batchId, submissionId, false);
+    }
+  }
+}
+
 async function openNeighbor(offset: number): Promise<void> {
   const next = pendingQueue.value[currentQueueIndex.value + offset];
-  if (next) {
-    await openSubmission(next.submissionId);
+  if (!next) {
+    return;
+  }
+  await openSubmission(next.submissionId);
+  if (selectedBatch.value) {
+    goView('detail', { batchId: selectedBatch.value.batchId, submissionId: next.submissionId });
   }
 }
 
@@ -133,6 +174,9 @@ async function loadRoster(): Promise<void> {
 watch(selectedClassId, async () => {
   await loadRoster();
   await loadBatches();
+  if (view.value === 'queue' && selectedBatch.value) {
+    await loadPending();
+  }
 });
 
 watch(
@@ -146,11 +190,19 @@ watch(
   },
 );
 
-watch(activeTab, (tab) => {
-  if (tab === 'batch') {
-    void refreshBatchArea();
+watch(view, (next) => {
+  // 切到发布/待审时刷新批次列表；待审名单由 selectBatch 负责，避免重复请求覆盖空态。
+  if (next === 'batches' || next === 'queue') {
+    void loadBatches();
   }
 });
+
+watch(
+  () => route.query,
+  () => {
+    applyQuery();
+  },
+);
 
 async function saveSession(): Promise<void> {
   error.value = '';
@@ -253,6 +305,7 @@ async function saveCorrection(): Promise<void> {
 async function createAndPublish(): Promise<void> {
   error.value = '';
   notice.value = '';
+  publishFeedback.value = null;
   loading.value = true;
   try {
     const created = await createBatch({
@@ -268,9 +321,15 @@ async function createAndPublish(): Promise<void> {
       receiverStudentIds: batchForm.receiverIds,
     });
     const published = await publishBatch(created.batchId);
-    notice.value = `批次 ${created.batchNo} 已发布，接收 ${published.receiverCount} 人`;
+    notice.value = '';
+    publishFeedback.value = {
+      batchNo: created.batchNo,
+      receiver: published.receiverCount,
+      title: created.title,
+    };
     batchForm.title = '';
     batchForm.taskDescription = '';
+    batchForm.receiverIds = rosterStudents.value.map((student) => student.studentId);
     await loadBatches();
   } catch (err) {
     error.value = messageOf(err);
@@ -288,13 +347,16 @@ async function loadBatches(): Promise<void> {
   }
 }
 
-async function selectBatch(batchId: string): Promise<void> {
+async function selectBatch(batchId: string, sync = true): Promise<void> {
   error.value = '';
   try {
     selectedBatch.value = await fetchBatch(batchId);
     dueEdit.dueAt = selectedBatch.value.dueAt;
     dueEdit.reason = '';
     await loadPending();
+    if (sync && view.value !== 'detail') {
+      goView('queue', { batchId });
+    }
   } catch (err) {
     error.value = messageOf(err);
   }
@@ -317,12 +379,12 @@ async function refreshBatchArea(): Promise<void> {
   if (!selectedClassId.value) return;
   await loadBatches();
   if (selectedBatch.value) {
-    await selectBatch(selectedBatch.value.batchId);
+    await selectBatch(selectedBatch.value.batchId, false);
   }
 }
 
 function handleVisibilityChange(): void {
-  if (document.visibilityState === 'visible' && activeTab.value === 'batch') {
+  if (document.visibilityState === 'visible' && (view.value === 'queue' || view.value === 'detail')) {
     void refreshBatchArea();
   }
 }
@@ -361,6 +423,18 @@ async function openSubmission(submissionId: string): Promise<void> {
     reviewForm.requiredFix = '';
   } catch (err) {
     error.value = messageOf(err);
+  }
+}
+
+async function openSubmissionDetail(batchId: string, submissionId: string, sync = true): Promise<void> {
+  const batch = await fetchBatch(batchId);
+  selectedBatch.value = batch;
+  dueEdit.dueAt = batch.dueAt;
+  dueEdit.reason = '';
+  await loadPending();
+  await openSubmission(submissionId);
+  if (sync) {
+    goView('detail', { batchId, submissionId });
   }
 }
 
@@ -411,11 +485,16 @@ async function submitReview(decision: SubmissionReviewRequest['decision']): Prom
   }
 }
 
+function backToQueue(): void {
+  goView('queue', selectedBatch.value ? { batchId: selectedBatch.value.batchId } : {});
+}
+
 onMounted(async () => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
   try {
     await loadClasses();
     await loadBatches();
+    applyQuery();
   } catch (err) {
     error.value = messageOf(err);
   }
@@ -430,9 +509,10 @@ onUnmounted(() => {
   <div class="page">
     <header class="page__head">
       <div>
+        <p class="page__kicker">教学记录 · 批改</p>
         <h1 class="page__title">授课与作业</h1>
         <p class="page__lede">
-          实际授课与计划分别保留；全班与单人任务分别成批；课程已学只由负责老师确认。
+          实际授课与发布作业分开进行；待审队列逐份审核，结论只作用于当前版本。
         </p>
       </div>
       <label class="field field--inline">
@@ -447,17 +527,22 @@ onUnmounted(() => {
     <div v-if="notice" class="banner banner--ok" role="status">{{ notice }}</div>
 
     <div class="tabs">
-      <button type="button" class="tab" :class="{ 'tab--active': activeTab === 'session' }" @click="activeTab = 'session'">
+      <button type="button" class="tab" :class="{ 'tab--active': view === 'session' }" @click="goView('session')">
         实际授课与进度
       </button>
-      <button type="button" class="tab" :class="{ 'tab--active': activeTab === 'batch' }" @click="activeTab = 'batch'">
-        作业发布与待审
+      <button type="button" class="tab" :class="{ 'tab--active': view === 'batches' }" @click="goView('batches')">
+        作业发布
+      </button>
+      <button type="button" class="tab" :class="{ 'tab--active': view === 'queue' || view === 'detail' }" @click="goView('queue')">
+        待审队列
+        <span v-if="pendingQueue.length > 0" class="tab__count">{{ pendingQueue.length }}</span>
       </button>
     </div>
 
-    <template v-if="activeTab === 'session'">
+    <!-- ========== 实际授课与进度 ========== -->
+    <template v-if="view === 'session'">
       <section class="panel">
-        <h2>记录实际授课</h2>
+        <h2 class="panel__title">记录实际授课</h2>
         <form class="paper-form" @submit.prevent="saveSession">
           <div class="field-row">
             <label class="field">
@@ -505,7 +590,7 @@ onUnmounted(() => {
       </section>
 
       <section v-if="currentRecord" class="panel">
-        <h2>本节确认（记录 {{ currentRecord.recordId }} · {{ currentRecord.status }}）</h2>
+        <h2 class="panel__title">本节确认（记录 {{ currentRecord.recordId }} · {{ currentRecord.status }}）</h2>
         <table v-if="sessionStudents.length > 0" class="data-table">
           <thead>
             <tr>
@@ -518,8 +603,8 @@ onUnmounted(() => {
           <tbody>
             <tr v-for="row in sessionStudents" :key="row.studentId">
               <td>{{ row.studentName }}</td>
-              <td><span class="tag" :class="row.completed ? 'tag--ok' : ''">{{ row.completed ? '已完成' : '未确认' }}</span></td>
-              <td><span class="tag" :class="row.learned ? 'tag--ok' : ''">{{ row.learned ? '已学' : '未确认' }}</span></td>
+              <td><span class="tag" :class="row.completed ? 'tag--success' : ''">{{ row.completed ? '已完成' : '未确认' }}</span></td>
+              <td><span class="tag" :class="row.learned ? 'tag--success' : ''">{{ row.learned ? '已学' : '未确认' }}</span></td>
               <td>
                 <button type="button" class="btn btn--small" :disabled="row.completed" @click="markSessionCompleted(row.studentId)">
                   确认本节完成
@@ -531,9 +616,7 @@ onUnmounted(() => {
             </tr>
           </tbody>
         </table>
-        <p class="empty">
-          本节完成与作业通过都不会自动变为课程已学；右侧按钮是唯一入口，且只影响该学生。
-        </p>
+        <p class="state">本节完成与作业通过都不会自动变为课程已学；右侧按钮是唯一入口，且只影响该学生。</p>
 
         <h3 class="sub-title">更正授课记录</h3>
         <form class="paper-form" @submit.prevent="saveCorrection">
@@ -556,23 +639,33 @@ onUnmounted(() => {
       </section>
     </template>
 
-    <template v-else>
+    <!-- ========== 作业发布 ========== -->
+    <template v-else-if="view === 'batches'">
+      <section v-if="publishFeedback" class="panel panel--feedback" data-test="publish-feedback">
+        <p class="feedback__title">发布成功：{{ publishFeedback.title }}（批次 {{ publishFeedback.batchNo }}）</p>
+        <p class="feedback__meta">已发布给 {{ publishFeedback.receiver }} 名学生，学生端随即出现待提交任务。</p>
+        <div class="feedback__actions">
+          <button type="button" class="btn btn--primary" @click="goView('queue')">去待审队列</button>
+          <button type="button" class="btn btn--ghost" @click="publishFeedback = null">继续发布下一批</button>
+        </div>
+      </section>
+
       <section class="panel">
-        <h2>发布作业批次</h2>
+        <h2 class="panel__title">发布作业批次</h2>
         <form class="paper-form" @submit.prevent="createAndPublish">
           <div class="field-row">
             <label class="field">
               <span class="field__label">任务标题</span>
-              <input v-model="batchForm.title" placeholder="如：需求文档与个人分支首次提交" />
+              <input v-model="batchForm.title" required placeholder="如：需求文档与个人分支首次提交" />
             </label>
             <label class="field">
               <span class="field__label">截止时间</span>
-              <input v-model="batchForm.dueAt" type="datetime-local" />
+              <input v-model="batchForm.dueAt" type="datetime-local" required />
             </label>
           </div>
           <label class="field">
             <span class="field__label">任务说明</span>
-            <textarea v-model="batchForm.taskDescription" rows="2"></textarea>
+            <textarea v-model="batchForm.taskDescription" rows="2" required></textarea>
           </label>
           <div class="field-row">
             <label class="field">
@@ -621,12 +714,20 @@ onUnmounted(() => {
               <input v-model="batchForm.independentNote" placeholder="学生须独立完成的部分" />
             </label>
           </div>
-          <button type="submit" class="btn btn--primary" :disabled="loading">创建草稿并发布</button>
+          <div class="actions">
+            <button type="submit" class="btn btn--primary" :disabled="loading || !batchForm.title.trim() || !batchForm.dueAt">
+              {{ loading ? '正在发布…' : '创建草稿并发布' }}
+            </button>
+            <span class="state">发布后立即通知学生，批次、名单与截止时间独立保存。</span>
+          </div>
         </form>
       </section>
 
       <section class="panel">
-        <h2>本班批次</h2>
+        <div class="panel__head">
+          <h2 class="panel__title">本班批次</h2>
+          <span class="panel__hint">点击批次进入待审队列</span>
+        </div>
         <table v-if="batches.length > 0" class="data-table">
           <thead>
             <tr>
@@ -636,309 +737,393 @@ onUnmounted(() => {
               <th>状态</th>
               <th>截止</th>
               <th>待审</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="row in batches" :key="row.batchId" class="clickable" @click="selectBatch(row.batchId)">
-              <td>{{ row.batchNo }}</td>
+              <td class="mono">{{ row.batchNo }}</td>
               <td>{{ row.title }}</td>
               <td>{{ row.scopeType }}</td>
               <td>{{ row.status }}</td>
               <td>{{ row.dueAt }}</td>
               <td>{{ row.pendingCount }}</td>
+              <td><span class="row-link">进入待审 →</span></td>
             </tr>
           </tbody>
         </table>
-        <p v-else class="empty">本班暂无批次。</p>
+        <p v-else class="state">
+          本班还没有作业批次。在上方填写任务信息并点「创建草稿并发布」，发布后会出现在这里，学生端同步出现待提交任务。
+        </p>
       </section>
+    </template>
 
-      <section v-if="selectedBatch" class="panel">
-        <h2>批次 {{ selectedBatch.batchNo }} · 接收 {{ selectedBatch.receiverCount }} 人</h2>
-        <form class="paper-form" @submit.prevent="saveDue">
-          <div class="field-row">
-            <label class="field">
-              <span class="field__label">修改截止时间</span>
-              <input v-model="dueEdit.dueAt" type="datetime-local" />
-            </label>
-            <label class="field">
-              <span class="field__label">修改原因</span>
-              <input v-model="dueEdit.reason" placeholder="修改原因" />
-            </label>
-          </div>
-          <button type="submit" class="btn">保存期限</button>
-        </form>
+    <!-- ========== 待审队列 ========== -->
+    <template v-else-if="view === 'queue'">
+      <section class="panel">
+        <div class="panel__head">
+          <h2 class="panel__title">待审队列</h2>
+          <span v-if="selectedBatch" class="panel__hint">批次 {{ selectedBatch.batchNo }} · 接收 {{ selectedBatch.receiverCount }} 人</span>
+        </div>
 
-        <div class="row-between">
-          <h3 class="sub-title">提交记录</h3>
-          <div class="pending-actions">
+        <div class="filter-row">
+          <label class="field field--inline">
+            <span class="field__label">批次</span>
+            <select :value="selectedBatch?.batchId ?? ''" @change="selectBatch(($event.target as HTMLSelectElement).value)">
+              <option value="" disabled>选择要批改的批次</option>
+              <option v-for="row in batches" :key="row.batchId" :value="row.batchId">
+                {{ row.batchNo }} · {{ row.title }}（待审 {{ row.pendingCount }}）
+              </option>
+            </select>
+          </label>
+          <label class="field field--inline">
+            <span class="field__label">状态</span>
             <select v-model="pendingStatus" @change="loadPending">
               <option value="SUBMITTED">待审</option>
               <option value="RETURNED">已退回</option>
               <option value="PASSED">已通过</option>
               <option value="">全部</option>
             </select>
-            <button type="button" class="btn btn--ghost" data-test="refresh-pending" @click="refreshBatchArea">刷新</button>
-          </div>
+          </label>
+          <button type="button" class="btn btn--ghost" data-test="refresh-pending" @click="refreshBatchArea">刷新</button>
         </div>
-        <table v-if="pending.length > 0" class="data-table">
-          <thead>
-            <tr>
-              <th>学生</th>
-              <th>版本</th>
-              <th>状态</th>
-              <th>提交时间</th>
-              <th>首次</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in pending" :key="row.submissionId">
-              <td>{{ row.studentName }}</td>
-              <td>V{{ row.versionNo }}</td>
-              <td>{{ row.status }}</td>
-              <td>{{ row.submittedAt }}</td>
-              <td>{{ row.firstSubmission ? '是' : '否' }}</td>
-              <td>
-                <button type="button" class="btn btn--small" data-test="open-submission" @click="openSubmission(row.submissionId)">
-                  查看与审核
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-else class="empty">暂无符合条件的提交</p>
 
-        <div v-if="submissionDetail" class="sub-block" data-test="submission-detail">
-          <h3 class="sub-title">
-            {{ submissionDetail.studentName }} · V{{ submissionDetail.versionNo }} ·
-            {{ submissionDetail.status === 'PASSED' ? '已通过' : submissionDetail.status === 'RETURNED' ? '已退回' : '待审核' }}
-          </h3>
-          <p class="empty">提交时间：{{ submissionDetail.submittedAt }}</p>
-          <p v-if="submissionDetail.summary" class="result-text">说明：{{ submissionDetail.summary }}</p>
-          <p class="empty">
-            仓库：{{ submissionDetail.repoUrl ?? '—' }}　分支：{{ submissionDetail.branchUrl ?? '—' }}
-          </p>
-          <p class="empty">快照：{{ submissionDetail.snapshotSaved ? '已留存' : submissionDetail.snapshotNote }}</p>
+        <template v-if="selectedBatch">
+          <details class="inline-form">
+            <summary>修改本批截止时间（只影响本批次）</summary>
+            <form class="paper-form" @submit.prevent="saveDue">
+              <div class="field-row">
+                <label class="field">
+                  <span class="field__label">截止时间</span>
+                  <input v-model="dueEdit.dueAt" type="datetime-local" />
+                </label>
+                <label class="field">
+                  <span class="field__label">修改原因</span>
+                  <input v-model="dueEdit.reason" placeholder="修改原因" />
+                </label>
+              </div>
+              <button type="submit" class="btn btn--small">保存期限</button>
+            </form>
+          </details>
 
-          <table class="data-table">
+          <table v-if="pending.length > 0" class="data-table queue-table">
             <thead>
               <tr>
-                <th>交付项</th>
-                <th>内容</th>
+                <th>学生</th>
+                <th>版本</th>
+                <th>状态</th>
+                <th>提交时间</th>
+                <th>首次</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(item, idx) in submissionDetail.items" :key="item.itemName ?? idx">
-                <td>{{ item.itemName }}</td>
-                <td>{{ item.textContent ?? item.externalUrl ?? item.fileId ?? '—' }}</td>
+              <tr
+                v-for="row in pending"
+                :key="row.submissionId"
+                class="clickable"
+                data-test="open-submission"
+                @click="openSubmissionDetail(selectedBatch.batchId, row.submissionId)"
+              >
+                <td>{{ row.studentName }}</td>
+                <td>V{{ row.versionNo }}</td>
+                <td>{{ row.status }}</td>
+                <td>{{ row.submittedAt }}</td>
+                <td>{{ row.firstSubmission ? '是' : '否' }}</td>
+                <td><span class="row-link">进入审核 →</span></td>
               </tr>
             </tbody>
           </table>
-
-          <h3 class="sub-title">版本与审核历史</h3>
-          <div v-for="version in submissionDetail.versions" :key="version.submissionId" class="version-row">
-            <div class="version-head">
-              <button type="button" class="btn btn--small" data-test="open-version" @click="openVersion(version.submissionId)">
-                V{{ version.versionNo }}
-              </button>
-              <span class="tag" :class="version.status === 'PASSED' ? 'tag--ok' : ''">{{ version.status }}</span>
-              <span class="empty">{{ version.submittedAt }}</span>
-            </div>
-            <p v-if="version.reviews.length === 0" class="empty">该版本暂无审核结论</p>
-            <div v-for="review in version.reviews" :key="review.reviewId" class="review-row">
-              <span class="tag" :class="review.decision === 'PASSED' ? 'tag--ok' : 'tag--bad'">
-                {{ review.decision === 'PASSED' ? '通过' : '退回' }} · 第 {{ review.roundNo }} 轮
-              </span>
-              <span class="review-text">{{ review.comment }}</span>
-              <span v-if="review.requiredFix" class="empty">需补齐：{{ review.requiredFix }}</span>
-              <span class="empty">{{ review.reviewerName ?? review.reviewerId }} · {{ review.reviewedAt }}</span>
-              <span v-if="review.supersededByReviewId" class="tag">已被改判取代</span>
-            </div>
-          </div>
-
-          <div class="queue-bar">
-            <h3 class="sub-title">下结论（仅作用于 V{{ submissionDetail.versionNo }}）</h3>
-            <div class="queue-bar__actions">
-              <span class="queue-bar__count">
-                本轮剩余 {{ remainingCount }} 份<template v-if="currentQueueIndex >= 0"> · 第 {{ currentQueueIndex + 1 }} / {{ pendingQueue.length }} 份</template>
-              </span>
-              <button
-                type="button"
-                class="btn btn--small btn--ghost"
-                :disabled="currentQueueIndex <= 0"
-                @click="openNeighbor(-1)"
-              >
-                上一条
-              </button>
-              <button
-                type="button"
-                class="btn btn--small btn--ghost"
-                :disabled="currentQueueIndex < 0 || currentQueueIndex >= pendingQueue.length - 1"
-                @click="openNeighbor(1)"
-              >
-                下一条
-              </button>
-            </div>
-          </div>
-          <p v-if="submissionDetail.latestReview" class="banner banner--info" role="status">
-            该版本已有结论，再次提交会作为改判新增一轮，旧结论保留并标记被取代。
+          <p v-else class="state">
+            暂无符合条件的提交。学生提交后会自动出现在这里，点整行即可直接审核，不需要再点「查看」。
           </p>
-          <form class="paper-form" @submit.prevent="submitReview('PASSED')">
-            <div class="templates">
-              <span class="templates__label">常用评语（本机模板）</span>
-              <button
-                v-for="template in commentTemplates"
-                :key="template"
-                type="button"
-                class="templates__item"
-                @click="insertTemplate(template)"
-              >
-                {{ template }}
-              </button>
-            </div>
-            <label class="field">
-              <span class="field__label">审核意见</span>
-              <textarea v-model="reviewForm.comment" rows="2" placeholder="写清问题与需改进点；通过时写评语"></textarea>
-            </label>
-            <label class="field">
-              <span class="field__label">需补齐材料</span>
-              <input v-model="reviewForm.requiredFix" data-test="review-required-fix" placeholder="退回时必填" />
-            </label>
-            <div class="actions">
-              <button type="submit" class="btn btn--primary" :disabled="!submissionDetail.latestVersion" data-test="review-pass">
-                通过
-              </button>
-              <button
-                type="button"
-                class="btn btn--danger"
-                :disabled="!submissionDetail.latestVersion"
-                data-test="review-return"
-                @click="submitReview('RETURNED')"
-              >
-                退回并要求补交
-              </button>
-            </div>
-          </form>
-          <p v-if="!submissionDetail.latestVersion" class="banner banner--info" role="status">
-            该版本已被补交版本取代，只能查看，不能再下结论。
-          </p>
+        </template>
+
+        <p v-else class="state">
+          还没有选择批次。先从上方选择一个批次，就会列出该批已提交、待审核的学生版本。
+        </p>
+      </section>
+    </template>
+
+    <!-- ========== 审核详情 ========== -->
+    <template v-else>
+      <section v-if="submissionDetail" class="panel" data-test="submission-detail">
+        <div class="panel__head">
+          <div>
+            <h2 class="panel__title">
+              {{ submissionDetail.studentName }} · V{{ submissionDetail.versionNo }} ·
+              {{ submissionDetail.status === 'PASSED' ? '已通过' : submissionDetail.status === 'RETURNED' ? '已退回' : '待审核' }}
+            </h2>
+            <p class="state">
+              提交时间 {{ submissionDetail.submittedAt }} · 快照 {{ submissionDetail.snapshotSaved ? '已留存' : submissionDetail.snapshotNote }}
+            </p>
+          </div>
+          <div class="detail-actions">
+            <button type="button" class="btn btn--small" @click="backToQueue">← 返回待审队列</button>
+            <button
+              type="button"
+              class="btn btn--small btn--ghost"
+              :disabled="currentQueueIndex <= 0"
+              @click="openNeighbor(-1)"
+            >
+              上一条
+            </button>
+            <button
+              type="button"
+              class="btn btn--small btn--ghost"
+              :disabled="currentQueueIndex < 0 || currentQueueIndex >= pendingQueue.length - 1"
+              @click="openNeighbor(1)"
+            >
+              下一条
+            </button>
+          </div>
         </div>
+
+        <p v-if="submissionDetail.summary" class="result-text">说明：{{ submissionDetail.summary }}</p>
+        <p class="state">
+          仓库：{{ submissionDetail.repoUrl ?? '—' }}　分支：{{ submissionDetail.branchUrl ?? '—' }}
+        </p>
+
+        <h3 class="sub-title">提交内容</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>交付项</th>
+              <th>内容</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(item, idx) in submissionDetail.items" :key="item.itemName ?? idx">
+              <td>{{ item.itemName }}</td>
+              <td>{{ item.textContent ?? item.externalUrl ?? item.fileId ?? '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 class="sub-title">版本与审核历史</h3>
+        <div v-for="version in submissionDetail.versions" :key="version.submissionId" class="version-row">
+          <div class="version-head">
+            <button type="button" class="btn btn--small" data-test="open-version" @click="openVersion(version.submissionId)">
+              V{{ version.versionNo }}
+            </button>
+            <span class="tag" :class="version.status === 'PASSED' ? 'tag--success' : ''">{{ version.status }}</span>
+            <span class="state">{{ version.submittedAt }}</span>
+          </div>
+          <p v-if="version.reviews.length === 0" class="state">该版本暂无审核结论</p>
+          <div v-for="review in version.reviews" :key="review.reviewId" class="review-row">
+            <span class="tag" :class="review.decision === 'PASSED' ? 'tag--success' : 'tag--danger'">
+              {{ review.decision === 'PASSED' ? '通过' : '退回' }} · 第 {{ review.roundNo }} 轮
+            </span>
+            <span class="review-text">{{ review.comment }}</span>
+            <span v-if="review.requiredFix" class="state">需补齐：{{ review.requiredFix }}</span>
+            <span class="state">{{ review.reviewerName ?? review.reviewerId }} · {{ review.reviewedAt }}</span>
+            <span v-if="review.supersededByReviewId" class="tag">已被改判取代</span>
+          </div>
+        </div>
+
+        <div class="queue-bar">
+          <h3 class="sub-title">下结论（仅作用于 V{{ submissionDetail.versionNo }}）</h3>
+          <span class="state">
+            本轮剩余 {{ remainingCount }} 份<template v-if="currentQueueIndex >= 0"> · 第 {{ currentQueueIndex + 1 }} / {{ pendingQueue.length }} 份</template>
+          </span>
+        </div>
+        <p v-if="submissionDetail.latestReview" class="banner banner--info" role="status">
+          该版本已有结论，再次提交会作为改判新增一轮，旧结论保留并标记被取代。
+        </p>
+        <form class="paper-form" @submit.prevent="submitReview('PASSED')">
+          <div class="templates">
+            <span class="templates__label">常用评语（本机模板）</span>
+            <button
+              v-for="template in commentTemplates"
+              :key="template"
+              type="button"
+              class="templates__item"
+              @click="insertTemplate(template)"
+            >
+              {{ template }}
+            </button>
+          </div>
+          <label class="field">
+            <span class="field__label">审核意见</span>
+            <textarea v-model="reviewForm.comment" rows="2" placeholder="写清问题与需改进点；通过时写评语"></textarea>
+          </label>
+          <label class="field">
+            <span class="field__label">需补齐材料</span>
+            <input v-model="reviewForm.requiredFix" data-test="review-required-fix" placeholder="退回时必填" />
+          </label>
+          <div class="actions">
+            <button type="submit" class="btn btn--primary" :disabled="reviewing || !submissionDetail.latestVersion" data-test="review-pass">
+              通过
+            </button>
+            <button
+              type="button"
+              class="btn btn--danger"
+              :disabled="reviewing || !submissionDetail.latestVersion"
+              data-test="review-return"
+              @click="submitReview('RETURNED')"
+            >
+              退回并要求补交
+            </button>
+          </div>
+        </form>
+        <p v-if="!submissionDetail.latestVersion" class="banner banner--info" role="status">
+          该版本已被补交版本取代，只能查看，不能再下结论。
+        </p>
+      </section>
+
+      <section v-else class="panel">
+        <p class="state">正在打开审核详情…</p>
       </section>
     </template>
   </div>
 </template>
 
 <style scoped>
-.field-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.actions {
+.tab__count {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--zx-tint);
+  color: var(--zx-brand);
+  font-size: 11px;
+}
+
+.panel--feedback {
+  border-left: 3px solid var(--zx-success);
+  background: var(--zx-paper);
+}
+
+.feedback__title {
+  margin: 0 0 4px;
+  color: var(--zx-success);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.feedback__meta {
+  margin: 0 0 10px;
+  color: var(--zx-soft);
+  font-size: 13px;
+}
+
+.feedback__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.filter-row {
   display: flex;
   align-items: flex-end;
-  gap: 10px;
-}
-
-.sub-title {
-  margin: 18px 0 10px;
-  font-size: 15px;
-}
-
-.queue-bar {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 18px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--zx-line);
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
-.queue-bar .sub-title {
-  margin: 0;
+.inline-form {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--zx-line);
+  border-radius: var(--zx-radius-panel);
+  background: var(--zx-bg);
 }
 
-.queue-bar__actions {
+.inline-form summary {
+  color: var(--zx-soft);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.inline-form form {
+  margin-top: 10px;
+}
+
+.queue-table tbody tr.clickable {
+  cursor: pointer;
+}
+
+.queue-table tbody tr.clickable:hover {
+  background: var(--zx-tint);
+}
+
+.row-link {
+  color: var(--zx-brand);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.detail-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.queue-bar__count {
-  color: var(--zx-soft);
-  font-size: 12px;
+.result-text {
+  margin: 4px 0;
+  color: var(--zx-ink);
+  font-size: 13.5px;
+}
+
+.mono {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.item-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.item-row input {
+  min-width: 110px;
 }
 
 .templates {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  align-items: center;
+  margin-bottom: 6px;
 }
 
 .templates__label {
-  width: 100%;
   color: var(--zx-soft);
   font-size: 12px;
 }
 
 .templates__item {
-  padding: 4px 10px;
-  border: 1px dashed var(--zx-line-strong);
-  border-radius: var(--zx-radius-control);
+  padding: 3px 8px;
+  border: 1px solid var(--zx-line);
+  border-radius: 999px;
   background: var(--zx-paper);
   color: var(--zx-soft);
   font: inherit;
   font-size: 12px;
-  text-align: left;
   cursor: pointer;
 }
 
 .templates__item:hover {
   border-color: var(--zx-brand);
   color: var(--zx-brand);
-  background: var(--zx-tint);
-}
-
-.row-between {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 16px;
-}
-
-.pending-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.item-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.check {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 13px;
-}
-
-.sub-block {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--zx-line);
-}
-
-.result-text {
-  white-space: pre-wrap;
 }
 
 .version-row {
@@ -949,18 +1134,49 @@ onUnmounted(() => {
 .version-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .review-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 8px;
   margin-top: 6px;
+  font-size: 12.5px;
 }
 
 .review-text {
-  font-size: 13px;
+  color: var(--zx-ink);
+}
+
+.queue-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--zx-line);
+}
+
+.sub-title {
+  margin: 16px 0 8px;
+  color: var(--zx-ink);
+  font-family: var(--zx-font);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .filter-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .detail-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
 }
 </style>
