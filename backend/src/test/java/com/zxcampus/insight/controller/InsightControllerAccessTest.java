@@ -173,6 +173,10 @@ class InsightControllerAccessTest {
         SampleBatchRecordAdapter adapter = new SampleBatchRecordAdapter();
         assertThat(adapter.listBatches(admin)).hasSize(2);
         assertThat(adapter.listBatches(teacher)).hasSize(2);
+        // 批次顺序固定：统计口径样例 6500 在前，零接收样例 6600 在后（页面默认选中第一项）
+        assertThat(adapter.listBatches(admin))
+                .extracting(summary -> summary.batchId())
+                .containsExactly("6500", "6600");
         assertThat(adapter.findBatch(admin, "6500")).isPresent();
         assertForbidden(() -> adapter.listBatches(student));
         assertForbidden(() -> adapter.findBatch(student, "6500"));

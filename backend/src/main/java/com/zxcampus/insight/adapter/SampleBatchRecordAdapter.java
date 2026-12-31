@@ -11,6 +11,8 @@ import com.zxcampus.common.api.ApiException;
 import com.zxcampus.platform.security.PlatformUserPrincipal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,10 +40,12 @@ public class SampleBatchRecordAdapter implements BatchRecordQueryPort {
     private final Map<String, BatchRecord> batches;
 
     public SampleBatchRecordAdapter() {
-        this.batches = Map.of(
-                SAMPLE_BATCH_ID, sampleBatch(),
-                EMPTY_BATCH_ID, emptyBatch()
-        );
+        // 用有序 Map 固定批次顺序：6500（统计口径样例，20 人）在前，6600（零接收）在后，
+        // 避免 Map.of 顺序随 JVM 重启变化导致页面默认选中零接收批次。
+        Map<String, BatchRecord> ordered = new LinkedHashMap<>();
+        ordered.put(SAMPLE_BATCH_ID, sampleBatch());
+        ordered.put(EMPTY_BATCH_ID, emptyBatch());
+        this.batches = Collections.unmodifiableMap(ordered);
     }
 
     @Override
