@@ -1,0 +1,43 @@
+PASS admin 登录 200 | 200
+
+===== 1. D6 复算统计（样例 6500/6600，main 口径） =====
+PASS 批次列表含 6500/6600 且均标注 SAMPLE/simulated=true | 200 ids=['6500', '6600']
+PASS 6500 复算：20 接收 / 18 次提交 / 16 人交过 / 2 补交 / 12 通过，80% 提交率、60% 通过率 | {"receivedCount": 20, "submissionCount": 18, "submittedCount": 16, "resubmissionCount": 2, "passedCount": 12, "pendingSubmitCount": 4, "pendingReviewCount": 3, "returnedCount": 1, "submitRate": {"numerator": 16, "denominator": 20, "percent": 80.0}, "passRate": {"numerator": 12, "denominator": 20, "percent": 60.0}, "firstReview": {"averageMinutes": 432, "reviewedStudentCount": 14, "pendingReviewCount": 3}, "simulated": true, "dataSource": "SAMPLE"}
+PASS 6600 统计可复算且标注 SAMPLE/simulated=true | {"batchId": "6600", "batchName": "零接收样例批次", "className": "知行课堂-2026春-软件2班", "courseName": "Web 全栈实战", "deadline": "2026-12-22T23:59:59+08:00", "simulated": true, "dataSource": "SAMPLE", "receivedCount": 0, "submissionCount": 0, "submittedCount": 0, "resubmissionCount": 0, "passedCount": 0, "pendingS...(truncated)
+PASS 名单下钻 20 人 | 200 total=20
+PASS 提交下钻 3101：两版 V1 RETURNED 含意见 → V2 PASSED | {"studentId": "3101", "studentNo": "S3101", "studentName": "陈思宁", "status": "PASSED", "submissionCount": 2, "firstSubmittedAt": "2026-12-21T10:00:00+08:00", "firstReviewDecidedAt": "2026-12-21T15:00:00+08:00", "versions": [{"versionNo": 1, "submittedAt": "2026-12-21T10:00:00+08:00", "review": {"result": "RETURNED", "decidedAt": "2026-12-21T15:00:00+08:00", "comment": "缺少个人分支地址，补交时请填写本次作业仓库中的分支"}}, {"versionNo": 2, "submittedAt": "2026-12-22T09:00:00+08:00", "review": {"result": "PASSED", "decide...(truncated)
+
+===== 2. 丙03 失败恢复（v1-fail 首次失败保留原因 → 重试成功） =====
+PASS 发起 v1-fail 立即返回调用编号与任务编号（异步） | 200 inv=1 task=7 status=PENDING
+PASS 首次失败 FAILED 且保留原因 SAMPLE_CAPABILITY_FAILURE，attempt1 FAILED | {"invocation": {"id": "1", "bizType": "LESSON_PLAN", "bizId": "d6-fail-230008", "capabilityCode": "LESSON_PLAN_REVIEW", "capabilityVersion": "v1-fail", "inputVersion": "d6-v1", "initiatorId": "teacher-01", "status": "FAILED", "resultTarget": "lessonPlan.reviewResult", "simulated": true, "errorCode": "SAMPLE_CAPABILITY_FAILURE", "errorMessage": "模拟：能力服务暂时不可用，请稍后重试", "adoptedAttemptId": null, "adoptedOutput": null, "confirmedBy": null, "confirmedAt": null, "createdAt": "2026-12-31T23:00:08.555", "...(truncated)
+PASS 任务表记录 SUCCEEDED（执行完成，业务失败已落库） | {"id": "7", "taskType": "AI_INVOCATION", "bizRef": "1", "taskNo": 1, "status": "SUCCEEDED", "errorCode": null, "errorMessage": null, "createdAt": "2026-12-31T23:00:08.559", "startedAt": "2026-12-31T23:00:08.567", "timeoutAt": "2026-12-31T23:02:08.567", "finishedAt": "2026-12-31T23:00:08.573"}
+PASS 失败后 retry 返回新任务编号 | 200 new_task=8
+PASS 重试后 SUCCEEDED，保留 2 次尝试（FAILED → SUCCEEDED，simulated=true） | {"invocation": {"id": "1", "bizType": "LESSON_PLAN", "bizId": "d6-fail-230008", "capabilityCode": "LESSON_PLAN_REVIEW", "capabilityVersion": "v1-fail", "inputVersion": "d6-v1", "initiatorId": "teacher-01", "status": "SUCCEEDED", "resultTarget": "lessonPlan.reviewResult", "simulated": true, "errorCode": null, "errorMessage": null, "adoptedAttemptId": null, "adoptedOutput": null, "confirmedBy": null, "confirmedAt": null, "createdAt": "2026-12-31T23:00:08.555", "updatedAt": "2026-12-31T23:00:08.682...(truncated)
+PASS 已成功再次 retry 被拒 400 AI_INVOCATION_NOT_RETRYABLE | 400 {"code": "AI_INVOCATION_NOT_RETRYABLE", "message": "只有失败的调用可以重试", "traceId": "6fd06928-b7de-4fa7-b3c2-d4dbd0132f4e"}
+
+===== 3. 丙03 重复回传（同一失败调用并发 retry 只执行一次） =====
+PASS 准备：第二个调用首次失败 FAILED | inv=2 status=FAILED
+PASS 并发两次 retry：复用同一在途任务 / 其一 400 NOT_RETRYABLE / 409 AI_TASK_IN_FLIGHT（不重复入队） | statuses=[400, 200] tasks=[None, '10'] codes=['AI_INVOCATION_NOT_RETRYABLE', None]
+PASS 重复回传后仅 2 次尝试（无重复结果）：attempt1 FAILED、attempt2 SUCCEEDED | status=SUCCEEDED attempts=['FAILED', 'SUCCEEDED']
+
+===== 4. 丙03 超时回收（模拟工作线程卡死：租约过期的 RUNNING 任务） =====
+PASS 准备：第三个调用正常 SUCCEEDED（attempt1） | inv=3 status=SUCCEEDED
+PASS 轮询回收：过期 RUNNING 任务被置为 FAILED TASK_TIMEOUT 并释放 active_slot | {"id": "12", "taskType": "AI_INVOCATION", "bizRef": "3", "taskNo": 2, "status": "FAILED", "errorCode": "TASK_TIMEOUT", "errorMessage": "任务执行超时，已自动回收", "createdAt": "2026-12-31T23:00:09.197", "startedAt": "2026-12-31T23:00:09.197", "timeoutAt": "2026-12-31T22:55:09.197", "finishedAt": "2026-12-31T23:00:09.379"}
+PASS 超时回收后业务调用 FAILED（TASK_TIMEOUT），原 attempt1 保留 | {"id": "3", "bizType": "LESSON_PLAN", "bizId": "d6-timeout-230008", "capabilityCode": "LESSON_PLAN_REVIEW", "capabilityVersion": "v1", "inputVersion": "d6-v1", "initiatorId": "teacher-01", "status": "FAILED", "resultTarget": "lessonPlan.reviewResult", "simulated": true, "errorCode": "TASK_TIMEOUT", ...(truncated)
+PASS 超时失败后人工 retry 恢复：新任务编号、SUCCEEDED、attempt2 成功 | task=13 status=SUCCEEDED attempts=['SUCCEEDED', 'SUCCEEDED']
+
+===== 5. 丙06 失败恢复 + 重复回传（转写/评价只重试对应阶段） =====
+PASS 转写首次失败 TRANSCRIBE_FAILED 且保留原因 | status=TRANSCRIBE_FAILED err='SAMPLE_CAPABILITY_FAILURE：模拟：能力服务暂时不可用，请稍后重试'
+PASS 重试转写成功并自动入队评价 → EVALUATED（simulated=true） | status=EVALUATED task=16
+PASS 评价首次失败 EVAL_FAILED，转写文本保留、1 次失败尝试 | status=EVAL_FAILED attempts=1
+PASS 并发重复 retry-evaluation：复用同一在途任务 / 其一 400 NOT_RETRYABLE / 409 AI_TASK_IN_FLIGHT | statuses=[409, 200] tasks=[None, '19'] codes=['AI_TASK_IN_FLIGHT', None]
+PASS 重复回传后只重试评价：EVALUATED、转写文本不变、尝试恰好 2 次（FAILED→SUCCEEDED） | status=EVALUATED attempts=['FAILED', 'SUCCEEDED']
+
+===== 6. 丙06 超时回收（转写任务租约过期 → TRANSCRIBE_FAILED → 重试恢复） =====
+PASS 准备：录屏评价记录正常 EVALUATED | id=6 status=EVALUATED
+PASS 轮询回收：转写任务 FAILED TASK_TIMEOUT | {"id": "23", "taskType": "RECORDING_TRANSCRIBE", "bizRef": "6", "taskNo": 2, "status": "FAILED", "errorCode": "TASK_TIMEOUT", "errorMessage": "任务执行超时，已自动回收", "createdAt": "2026-12-31T23:00:10.281", "startedAt": "2026-12-31T23:00:10.281", "timeoutAt": "2026-12-31T22:55:10.281", "finishedAt": "2026-12-31T23:00:10.404"}
+PASS 回收后业务记录 TRANSCRIBE_FAILED 且保留超时原因 | status=TRANSCRIBE_FAILED err='TASK_TIMEOUT：任务执行超时，已自动回收'
+PASS 超时失败后 retry-transcribe 恢复 EVALUATED（转写+评价链式完成） | status=EVALUATED
+
+===== 汇总 =====
+TOTAL 28 checks, 28 passed, 0 failed
